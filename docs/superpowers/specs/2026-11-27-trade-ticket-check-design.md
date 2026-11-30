@@ -134,7 +134,7 @@ details." Expected: the call passes and OpenClaw shows the live price.
 
 - `app.yaml`: name Trade Ticket Check, brand colour and mark the builder's call, site
   `Trading desk, on-site`, screens `[ticket]`.
-- `screens/ticket.yaml`: title "Check a held order", review layout, smart model. Inputs: `ticket`
+- `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs: `ticket`
   (textarea, "Paste the order ticket"), `client` (optional select, "Client", options from
   `data/clients.csv`). Answer: one `text` block, key `verdict`, title Verdict.
 - `prompts/ticket.md`: release, hold or reject, then two or three sentences why, quoting the ticket

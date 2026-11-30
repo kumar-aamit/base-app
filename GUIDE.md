@@ -68,7 +68,7 @@ build, and reports your app URL with timings. That takes a few minutes. Then:
 1. Your app URL now opens **Triage an alert** instead of the system status page.
 2. Click the example **Password spray, then a login**. You get a verdict.
 3. Look under the answer: **Answered on-site in … s**, with the path from this device to the
-   app to the smart model, all inside the site.
+   app to the fast model, the local model in the lab's own cluster, all inside the site.
 
 ![After prompt 1: a verdict](guide-images/step-1-build.png)
 

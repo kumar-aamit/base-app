@@ -82,6 +82,7 @@ These are settled; reopen them only with the lab owner.
 | Decision | Detail |
 |---|---|
 | Two tiers, both run | Open-weights models behind an OpenAI-compatible API. fast tier: an 8B instruct model. smart tier: a 120B mixture of experts, default ID `nvidia/nemotron-3.5-super`. Set with `LLM_FAST_URL`, `LLM_FAST_MODEL`, `LLM_SMART_URL`, `LLM_SMART_MODEL`, `LLM_API_KEY`. The fast URL is not supplied yet. |
+| Use-case apps run on the local model | The guided apps (both examples and the three briefs) use `model: fast`, the Nano 8B NIM served in the lab's own cluster, so every answer shows on-site AI at work. The skill makes fast the default; smart stays available when the user or a brief asks for it. |
 | Client | Plain httpx to the OpenAI-compatible `/chat/completions`; no SDK. Temperature 0.2, max 4096 tokens, 120 s timeout. |
 | Structured answers | Each screen's answer blocks become a JSON schema sent as `response_format`; the reply is checked against it. |
 | Reasoning switch | `reasoning: off` sends `chat_template_kwargs: {enable_thinking: false}`. |

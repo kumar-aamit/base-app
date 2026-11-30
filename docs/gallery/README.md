@@ -9,7 +9,7 @@ and the hooks are real; the answer is the example's hand-written `mock:`.
 
 | App | Industry | Model | Inputs | Answer blocks | Extras |
 |---|---|---|---|---|---|
-| [Alert Triage](../../examples/alert-triage/app) | IT security | smart | textarea, log file, select from CSV | score, text, table, checklist | knowledge, hooks.py |
+| [Alert Triage](../../examples/alert-triage/app) | IT security | fast | textarea, log file, select from CSV | score, text, table, checklist | knowledge, hooks.py |
 | [Config Auditor](config-auditor/app) | IT networking | smart | textarea, select | score, table, checklist | |
 | [Line Assist](line-assist/app) | Manufacturing | fast, reasoning off | select from CSV, textarea, log file | table, checklist, text | knowledge (cited) |
 | [Shrink Analyst](shrink-analyst/app) | Retail | fast | CSV file, select | score, table, checklist | hooks.py computes KPIs |

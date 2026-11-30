@@ -1,7 +1,7 @@
 title: Triage an alert
 description: Paste a security alert and attach its logs. The app counts what the logs show, checks the team's runbooks and gives a severity, a verdict, the attack techniques and next steps.
 layout: review
-model: smart
+model: fast
 inputs:
   - {name: alert, type: textarea, label: Paste the alert, placeholder: "Alert text from the SIEM, firewall or a user report"}
   - {name: logs, type: file, label: Attach the logs, accept: ".log,.txt,.csv", optional: true}
