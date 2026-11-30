@@ -89,7 +89,7 @@ inputs: {alert: "212 failed logins, then a success at 02:14. Spray?"}
 title: Triage an alert
 description: One sentence under the title.
 layout: review          # review: inputs on the left, the answer on the right
-model: smart            # smart for reasoning over long inputs; fast for quick short answers
+model: fast             # fast: the local model, the default; smart only when asked
 reasoning: on           # off sends enable_thinking false: faster, shallower
 inputs:
   - {name: alert, type: textarea, label: Paste the alert, placeholder: "..."}
@@ -107,6 +107,10 @@ examples:
     inputs: {alert: "...", logs: data/vpn-spray.log, asset: vpn-gw-01}
     mock: {severity: {value: 88, label: "..."}, verdict: "...", techniques: [...], steps: [...]}
 ```
+
+Use `model: fast` for every screen: it is the local model, running in the lab's own cluster, so
+every answer shows on-site AI at work. `smart`, a larger model, stays available; use it only when
+the user or the brief asks for it.
 
 Input types: `text`, `textarea`, `select` (options: a list, or a CSV in data/ whose first column is
 used), `number`, `toggle` (a true/false value in the prompt), `file` (.txt, .log, .csv, .md, .json and

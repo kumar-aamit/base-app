@@ -1,7 +1,7 @@
 title: Network Config Review
 description: Paste a running config. You get a risk score, the issues with exact fixes, and what to fix first.
 layout: review
-model: smart
+model: fast
 reasoning: off
 inputs:
   - {name: config, type: textarea, label: Device config, placeholder: "Paste a running config, or pick a sample above."}

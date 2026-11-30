@@ -1,6 +1,6 @@
 # Alert Triage
 
-**Industry:** IT and network operations · **Layout:** review · **Model:** smart · **Tier:** 3 (hooks and an answer schema)
+**Industry:** IT and network operations · **Layout:** review · **Model:** fast (the local model) · **Tier:** 3 (hooks and an answer schema)
 **Reasons to run on-site:** `volume`, `ip`, `regulated`, `latency`, `offline`, `pinned-model`
 
 ## Who uses it
@@ -67,7 +67,7 @@ matching step below, and build only that step. Each step ends with `make check` 
 ### Step 1: Build
 - `app.yaml`: name Alert Triage, mark `shield`, brand `"#1D4ED8"`, site `HQ data center`,
   screens `[triage]`.
-- `screens/triage.yaml`: title "Triage an alert", review layout, smart model. Inputs:
+- `screens/triage.yaml`: title "Triage an alert", review layout, fast model. Inputs:
   `alert` (textarea, "Paste the alert"), `logs` (optional file, "Attach the logs", .log .txt .csv),
   `asset` (optional select, "Affected system", options from `data/assets.csv`).
   Answer: one `text` block, key `verdict`, title Verdict.

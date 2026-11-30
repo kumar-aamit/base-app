@@ -1,6 +1,6 @@
 # NetConf Guard
 
-**Industry:** network operations · **Layout:** review · **Model:** smart · **Finished app:** `examples/netconf-guard/app/`
+**Industry:** network operations · **Layout:** review · **Model:** fast (the local model) · **Finished app:** `examples/netconf-guard/app/`
 **Reasons to run on-site:** `ip`, `regulated`, `offline`, `pinned-model`
 
 ## Who uses it
@@ -69,7 +69,7 @@ push, `make wait` and `make smoke`.
 
 ### Step 1: Build
 - `app.yaml`: name NetConf Guard, screens `[review]`. No mark or brand yet.
-- `screens/review.yaml`: title Network Config Review, review layout, smart model, `reasoning: off`,
+- `screens/review.yaml`: title Network Config Review, review layout, fast model, `reasoning: off`,
   `output: json`. Inputs: `config` (textarea, "Device config"), `platform` (select, "Platform",
   options Cisco IOS XE switch, Cisco IOS XE router, Cisco ASA firewall). Answer: `score` (key `risk`,
   title "Risk (higher is worse)", `higher: worse`), `table` (key `issues`, title Issues to fix,
@@ -113,4 +113,4 @@ Optional, one at a time, after prompt 3:
 - Add a screen that writes a change request for the fixes from a review, with a rollback plan.
 - Add a screen where I paste show interface output and get a table of interfaces, status, VLAN and errors.
 - Add a sample for a Nexus data center switch with routing protocol mistakes.
-- Use the fast model for the review and compare the answers.
+- Use the smart model for the review and compare the answers.

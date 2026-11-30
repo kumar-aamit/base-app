@@ -1,6 +1,6 @@
 # Trade Ticket Check
 
-**Industry:** financial services (trading) · **Layout:** review · **Model:** smart · **Tier:** 3 (hooks and an answer schema)
+**Industry:** financial services (trading) · **Layout:** review · **Model:** fast (the local model) · **Tier:** 3 (hooks and an answer schema)
 **Reasons to run on-site:** `volume`, `ip`, `regulated`, `latency`, `pinned-model`
 
 ## Who uses it
@@ -113,7 +113,7 @@ passing, a push, `make wait` and `make smoke`.
 ### Step 1: Build
 - `app.yaml`: name Trade Ticket Check, mark `circle-check`, brand `"#14532D"`, site
   `Trading desk, on-site`, screens `[ticket]`.
-- `screens/ticket.yaml`: title "Check a held order", review layout, smart model. Inputs:
+- `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs:
   `ticket` (textarea, "Paste the order ticket"), `client` (optional select, "Client", options from
   `data/clients.csv`). Answer: one `text` block, key `verdict`, title Verdict.
 - `prompts/ticket.md`: release, hold or reject first, then two or three sentences why, quoting the
