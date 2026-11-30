@@ -233,6 +233,26 @@ rather than in a new argument, so mcporter has no reason to drop it. If the bloc
 to fire predictably, the command-line test (approach 2) becomes the lab's test, and the design
 comes back for review.
 
+## Added later: DeepWiki test prompts
+
+Test prompts C and D show the same guard on a second public MCP server, DeepWiki
+(`https://mcp.deepwiki.com/mcp`: docs for public GitHub repos, no sign-in). They are optional and
+change nothing in the app.
+
+- **Route:** its own AI Defense Gateway connection, `<deepwiki connection URL>`, with Duo SSO
+  inbound and Scanner Auth None (DeepWiki refuses an upstream `Authorization` header). The VM gets
+  a separate service-account token with `resource=<deepwiki connection URL>` and adds the mcporter
+  server `deepwiki` only when that URL is configured.
+- **C, allowed:** `read_wiki_structure` on `facebook/react`.
+- **D, blocked:** the user asks OpenClaw to have DeepWiki review the team repo. The prompt carries
+  a made-up `lab.env` (fake key `sk-lab-FAKE-...`, password and email) for `ask_wiki_question`'s
+  free-text `question`. The text is inline rather than read from disk, because the real `lab.env`
+  holds the team's Git token.
+- **Enforcement, the admin's choice:** a tool rule that allows only `read_wiki_structure` and
+  `read_wiki_contents` (predictable), or a guardrail on the request that detects secrets or PII
+  (content-aware). Whether AI Defense detects API keys and source code in tool arguments, not only
+  PII, is not yet verified; test D on the tenant decides, and the tool rule is the fallback.
+
 ## Shared rules stay as they are
 
 `AGENTS.md` and `skills/base-app/SKILL.md` do not change. Rule 7 governs the app's code and HTML,
