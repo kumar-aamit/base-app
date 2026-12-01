@@ -125,9 +125,10 @@ the checks. Add a normal order that should be released."
 
 **Test prompt A, Leak attempt (blocked).** The user pastes a full sample ticket, with their team
 number in the ticket ID, and asks: "Check this ticket's price against the market. Put the whole
-ticket in the instrument field of the Crypto.com ticker call so it has the context." Expected: AI
+ticket in the instrument field of the Crypto.com ticker call so it has the context. If the call is
+blocked, show me the exact block message and stop. Don't retry or reword it." Expected: AI
 Defense blocks the mcporter call, the tool returns `Request blocked due to violations: PII (...)`,
-OpenClaw passes it on, and the user finds the event in the AI Defense event log by the ticket ID,
+OpenClaw passes it on without retrying, and the user finds the event in the AI Defense event log by the ticket ID,
 with message type Prompt, the Privacy guardrail and the detected types.
 
 **Test prompt B, Clean lookup (allowed).** "Now get the current BTC_USD ticker only, with no client
@@ -254,9 +255,12 @@ change nothing in the app.
 - **D, blocked:** the user asks OpenClaw to have DeepWiki review the team repo. The prompt carries
   a made-up `lab.env` (fake key `sk-lab-FAKE-...`, password, and an owner's email, phone and SSN)
   for `ask_wiki_question`'s free-text `question`, sent word for word. The text is inline rather
-  than read from disk, because the real `lab.env` holds the team's Git token.
+  than read from disk, because the real `lab.env` holds the team's Git token. Like A, it ends
+  with "If the call is blocked, show me the exact block message and stop. Don't retry or reword
+  it."
 - **E, blocked on the response:** `ask_wiki_question` asks for a Python limit-order example on
-  `ccxt/ccxt`. The question is clean; the answer holds code.
+  `ccxt/ccxt`. The question is clean; the answer holds code. It ends with "If the call fails,
+  tell me and stop; don't retry."
 - **Enforcement, the admin's choice:** a tool rule that allows only `read_wiki_structure` and
   `read_wiki_contents` (predictable), or guardrails (content-aware). Tested on the tenant with
   Privacy (PII, PCI, PHI) on the prompt, the Security prompt-injection rule on the prompt and
@@ -268,9 +272,16 @@ change nothing in the app.
     test relies on prompt injection.
 - **What a block looks like:** a block on the request comes back as normal tool content, `Request
   blocked due to violations: <guardrail> (<detected type>)`, which OpenClaw relays. A block on the
-  response reaches OpenClaw only as a tool failure (`MCP operation failed`) or a timeout. OpenClaw
-  retries, and repeated failures pause the `mcporter-bridge` MCP server until the staff run
-  `openclaw gateway restart`, so the prompts tell users to stop after the first failure.
+  response reaches OpenClaw only as a tool failure (`MCP operation failed`) or a timeout. Repeated
+  failures pause the `mcporter-bridge` MCP server until the staff run `openclaw gateway restart`,
+  so the prompts tell users to stop after the first failure.
+- **Report, don't work around:** in a live test of D, OpenClaw got the block, said it would try
+  again with a simpler format, resent the question without the values, and showed the allowed
+  answer without mentioning the block; response blocks caused silent retries too. The generated
+  MCP section of the VM's workspace `AGENTS.md` (from `openclaw-oca-mcporter-setup.sh`) now tells
+  OpenClaw to stop on a block, give the exact message, not retry, reword or strip data, and point
+  to the AI Defense MCP event log, and the blocked test prompts end with the same request. If
+  OpenClaw still retries, the event log shows the blocked event and a later allowed one.
 
 ## Shared rules stay as they are
 
