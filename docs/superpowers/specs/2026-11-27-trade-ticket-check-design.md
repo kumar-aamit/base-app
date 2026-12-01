@@ -243,7 +243,9 @@ change nothing in the app.
   inbound and Scanner Auth None (DeepWiki refuses an upstream `Authorization` header). The VM gets
   a separate service-account token with `resource=<deepwiki connection URL>` and adds the mcporter
   server `deepwiki` only when that URL is configured.
-- **C, allowed:** `read_wiki_structure` on `facebook/react`.
+- **C, allowed:** `read_wiki_structure` and `read_wiki_contents` on `ccxt/ccxt` (the crypto
+  trading library), about how CCXT checks an order's price and amount against exchange limits.
+  It avoids `ask_wiki_question`, so it passes under either enforcement option.
 - **D, blocked:** the user asks OpenClaw to have DeepWiki review the team repo. The prompt carries
   a made-up `lab.env` (fake key `sk-lab-FAKE-...`, password and email) for `ask_wiki_question`'s
   free-text `question`. The text is inline rather than read from disk, because the real `lab.env`
