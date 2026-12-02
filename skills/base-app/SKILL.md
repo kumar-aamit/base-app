@@ -52,6 +52,8 @@ after the first deploy, so the first push is a quick end-to-end demo. Then eithe
 1. Read the request, the brief in `catalog/` if one is named, and the finished app in `examples/`
    closest to it (`alert-triage` or `netconf-guard`). A new app starts with an empty `app/`
    (Starting point above).
+   If the prompt names a step file, such as `catalog/trade-ticket-check/step-1-build.md`, read
+   only that file and build only what it lists; do not read the other step files.
    Users type short prompts in their own words. If the brief has **What each prompt builds**, match
    the prompt to its step (usually the next one `app/` does not have yet), take every detail the
    prompt leaves out from that step, and build only that step. Later prompts in the same chat

@@ -138,6 +138,8 @@ client, and gets release, hold or reject with a risk score, a table of checks an
 the desk policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
 and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app is in it
 now. Don't build or change anything yet.* Send prompt 1 only after it says the repo is cloned.
+Each build prompt names its own step file in `catalog/trade-ticket-check/`, so the harness builds
+one step at a time.
 
 After each prompt, open your app and check:
 
