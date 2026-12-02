@@ -95,7 +95,7 @@ jobs:
           GITEA_SHA: ${{ gitea.sha }}
         run: |
           # Binary builds ignore --build-arg; BuildConfig env lands in the image after the Dockerfile's ENV.
-          oc set env "bc/${APP_NAME}" -n "${OPENSHIFT_NAMESPACE}" APP_COMMIT="${GITEA_SHA}"
+          oc set env "bc/${APP_NAME}" -n "${OPENSHIFT_NAMESPACE}" APP_COMMIT="${GITEA_SHA}" APP_VERSION="${{ gitea.run_number }}"
           oc start-build "${APP_NAME}" \
             -n "${OPENSHIFT_NAMESPACE}" \
             --from-dir=. \
@@ -107,3 +107,8 @@ jobs:
           oc rollout status "deployment/${APP_NAME}" \
             -n "${OPENSHIFT_NAMESPACE}" \
             --timeout=5m
+
+      - name: Print app URL
+        run: |
+          HOST="$(oc get route "${APP_NAME}" -n "${OPENSHIFT_NAMESPACE}" -o jsonpath='{.spec.host}' 2>/dev/null || true)"
+          [ -n "${HOST}" ] && echo "App URL: https://${HOST}" || echo "App URL: no route named ${APP_NAME}"

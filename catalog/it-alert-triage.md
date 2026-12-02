@@ -65,6 +65,7 @@ matching step below, and build only that step. Each step ends with `make check` 
 `make wait` and `make smoke`.
 
 ### Step 1: Build
+- First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.
 - `app.yaml`: name Alert Triage, mark `shield`, brand `"#1D4ED8"`, site `HQ data center`,
   screens `[triage]`.
 - `screens/triage.yaml`: title "Triage an alert", review layout, fast model. Inputs:

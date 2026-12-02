@@ -98,27 +98,80 @@ def test_missing_pin_skips_the_platform_comparison(tmp_path, capsys):
     assert code == 0 and "skip  platform/PIN not found" in out
 
 
-def test_smoke_runs_every_example(tmp_path, capsys):
+def recording_fetch(screens, calls):
+    def fetch(method, url, body=None, timeout=None):
+        calls.append((url, body, timeout))
+        if url.endswith("/api/version"):
+            return 200, {"commit": "abc"}
+        if url.endswith("/api/screens"):
+            return 200, screens
+        return 200, {"mocked": True}
+    return fetch
+
+
+def test_smoke_runs_an_example(tmp_path, capsys):
     tc = TestClient(create_app(make_app(tmp_path)))
 
-    def fetch(method, url, body=None):
+    def fetch(method, url, body=None, timeout=None):
         r = tc.request(method, url.replace("https://app.example", ""), json=body)
         return r.status_code, r.json()
 
-    code = smoke.main(url="https://app.example", fetch=fetch)
+    code = smoke.main(url="https://app.example", fetch=fetch, env={})
     out = capsys.readouterr().out
     assert code == 0, out
     assert "triage" in out and "Spray" in out and "mock" in out
 
 
+def test_smoke_runs_the_first_example_of_each_screen_unless_smoke_all(capsys):
+    screens = [{"name": "a", "examples": ["A1", "A2", "A3"]}, {"name": "b", "examples": ["B1"]}]
+    calls = []
+    assert smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls), env={}) == 0
+    runs = [(u, b, t) for u, b, t in calls if u.endswith("/run")]
+    assert [(u.split("/")[-2], b) for u, b, _ in runs] == [("a", {"example": 0}), ("b", {"example": 0})]
+    assert calls[0] == ("https://x.example.com/api/version", None, 5.0)
+    assert "SMOKE_ALL=1 make smoke runs the other 2 too" in capsys.readouterr().out
+    calls.clear()
+    smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls), env={"SMOKE_ALL": "1"})
+    assert len([c for c in calls if c[0].endswith("/run")]) == 4
+
+
+def test_smoke_skips_when_the_app_is_unreachable(capsys):
+    def fetch(method, url, body=None, timeout=None):
+        raise httpx.ConnectError("no route to host")
+    assert smoke.main(url="https://x.example.com", fetch=fetch, env={}) == 0
+    assert "skipped: https://x.example.com is not reachable from this machine" in capsys.readouterr().out
+
+
+def test_smoke_reads_app_url_from_the_repo_variable(capsys, monkeypatch):
+    seen = []
+    monkeypatch.setattr(smoke.lab, "git", lambda *a: "https://gitea.example.com/admin/team-7.git")
+    monkeypatch.setattr(smoke.lab, "fetch_json", lambda url, token="", insecure=True, timeout=10:
+                        seen.append(url) or {"data": "https://team-7.apps.example.com"})
+    env = {"GITEA_INSTANCE_URL": "https://gitea.example.com", "GITEA_TOKEN": "t"}
+    calls = []
+    assert smoke.main(fetch=recording_fetch([{"name": "a", "examples": ["A"]}], calls), env=env) == 0
+    assert seen == ["https://gitea.example.com/api/v1/repos/admin/team-7/actions/variables/APP_URL"]
+    assert calls[0][0] == "https://team-7.apps.example.com/api/version"
+
+
+def test_smoke_without_a_url_asks_for_it(capsys):
+    assert smoke.main(env={}) == 1
+    assert "Ask the user" in capsys.readouterr().out
+
+
 def test_smoke_reports_errors(capsys):
-    def fetch(method, url, body=None):
+    def fetch(method, url, body=None, timeout=None):
+        if url.endswith("/api/version"):
+            return 200, {}
         if url.endswith("/api/screens"):
-            return 200, [{"name": "triage", "title": "T", "examples": ["A"]}]
+            return 200, [{"name": "triage", "title": "T", "examples": ["A", "B"]}]
+        if body == {"example": 1}:
+            raise httpx.ReadTimeout("slow")
         return 422, {"error": "the smart model is unreachable"}
 
-    assert smoke.main(url="https://x", fetch=fetch) == 1
-    assert "the smart model is unreachable" in capsys.readouterr().out
+    assert smoke.main(url="https://x", fetch=fetch, env={"SMOKE_ALL": "1"}) == 1
+    out = capsys.readouterr().out
+    assert "the smart model is unreachable" in out and "no answer within 150 s" in out and "2 example(s) failed" in out
 
 
 def test_api_screens_lists_examples(tmp_path):

@@ -18,12 +18,15 @@ Values in `<angle brackets>` come from your lab page.
 - Use only the made-up sample data in this repo. Never paste real alerts, logs, customer,
   patient or employee data.
 
-## Step 0: check your app's system status
+## Step 0: try the starter app and check the system status
 
 1. Open your app URL, `<your app URL>`, in a browser. If you don't have it yet,
    do step 1 below and ask the harness: *What is my app URL?*
-2. You see **Mock App** and ten status tiles. Hover or tap the (i) on any tile to see what it
-   means. The first three tell you the lab is ready:
+2. Your app starts as **NetConf Guard**, a working network config review. Click the example
+   **Lab switch, 2 small issues**: a progress bar and a seconds counter show while the fast model
+   answers, then you get a low risk score and two issues with their fixes.
+3. Click **System status** at the top right: ten status tiles. Hover or tap the (i) on any tile to
+   see what it means. The first three tell you the lab is ready:
 
    | Tile | Green means | If it is not green |
    |---|---|---|
@@ -34,13 +37,17 @@ Values in `<angle brackets>` come from your lab page.
    Grey **Mock mode** means the app is running without models, for rehearsals. The other tiles
    show why on-site AI matters: air-gapped, private data, $0 per token, data residency, speed
    under load and pinned model versions.
-3. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
+4. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
    the tokens used and the cost, $0, measured on the lab's own GPUs.
-4. Once your app has a screen, the **System status** link at the top right brings you back
-   here; its dot turns amber when a model is down. The footer shows your app's version, which
-   goes up by one with every push, so you can tell when a change is live.
+5. The **System status** link at the top right of every screen brings you back here; its dot
+   turns amber when a model is down. The footer shows your app's version, which goes up by one
+   with every push, so you can tell when a change is live.
 
-![The system status page before the first prompt](guide-images/step-0-status.png)
+![The system status page](guide-images/step-0-status.png)
+
+To change NetConf Guard, just ask, such as *Add a sample for a Nexus data center switch.* To build
+a different app, as in the steps below, the harness first clears `app/` and then builds the new
+app from scratch: your repo holds one app.
 
 ## Step 1: open the harness
 
@@ -65,7 +72,7 @@ Alert Triage brief: the brief tells the harness the details you leave out.
 The harness writes the app's files in `app/`, runs `make check`, pushes, waits for the new
 build, and reports your app URL with timings. That takes a few minutes. Then:
 
-1. Your app URL now opens **Triage an alert** instead of the system status page.
+1. Your app URL now opens **Triage an alert** instead of NetConf Guard.
 2. Click the example **Password spray, then a login**. You get a verdict.
 3. Look under the answer: **Answered on-site in … s**, with the path from this device to the
    app to the fast model, the local model in the lab's own cluster, all inside the site.
@@ -232,6 +239,7 @@ On any screen, point out:
 |---|---|
 | The harness says `make check` failed | Nothing: it reads the error and fixes it. If it fails three times, send: *Run make check and fix only what it names.* |
 | The app URL still shows the old version | Wait a minute and refresh. Or send: *Run make wait and tell me when the new build is live.* |
+| The app URL the harness gave does not open | Send: *Run make wait and give me the URL exactly as it printed it.* If it says the URL is unknown, give it the one from your lab page. |
 | **That didn't run.** under the inputs | Read the message; send it to the harness: *The app says: "…". Fix it.* |
 | **Mock answer: no model was called** under the answer | The app is in rehearsal mode; tell the lab staff if you expected the real models. |
 | The harness wants to change files outside `app/` | Send: *Only edit app/.* The platform is read-only, and `make check` fails if it changes. |
@@ -245,5 +253,8 @@ So you can follow along in its replies:
 1. Writes or changes files in `app/` only.
 2. `make check`: validates the app and runs every example against a stand-in model, in seconds.
 3. `git push`: your repo builds a new app image and rolls it out.
-4. `make wait`: waits until your app URL serves the new build.
-5. `make smoke`: runs every example against the real models and reports the times.
+4. `make wait`: waits for your repo's build and deploy, then prints the new version and your app
+   URL. The harness reports both exactly as printed and never makes up a URL.
+5. `make smoke`: runs the first example of each screen against the real models and reports the
+   times. If the harness's machine cannot reach your app, it says skipped: open the app and click
+   an example yourself.

@@ -11,17 +11,17 @@ rest of this file differ, this section wins.
 
 | Area | v2 |
 |---|---|
-| Default app | **Mock App** opens on a **System status** page instead of the start page. Ten tiles: App, Fast model, Smart model, Knowledge, Air-gapped, Private data, Token cost, Data residency, Under load, Model version. Each has an (i) with its meaning on hover or focus. |
+| Default app | `app/` starts as NetConf Guard, a copy of `examples/netconf-guard/app/`, so the first deploy is a working demo. Building another app clears `app/` first (AGENTS.md rule 3, each brief's step 1). An app with no screens (**Mock App**) opens on the **System status** page. Ten tiles: App, Fast model, Smart model, Knowledge, Air-gapped, Private data, Token cost, Data residency, Under load, Model version. Each has an (i) with its meaning on hover or focus. |
 | Live demos | *Ask the fast model* (classify a log line), *Ask the smart model* (why a hospital runs AI on-site) and *10 requests at once* to the fast model. Each shows time, tokens and $0. Mock mode says no model was called and shows no made-up timings. |
 | Prompts | Not in the app. Each guided use case has a brief in `catalog/` with its prompts; the lab guide's appendix shows the same prompts. `start.py`, `usecases.yaml`, the start page and its script are removed. |
 | Header | No Air-gap capable badge. A **System status** link with a live dot appears once the app has a screen; screen tabs move into the header. |
 | Status chips | A row above each screen: `airgap`, `stored`, `runs`, `last`, `model`, `knowledge`, chosen and renamed with `status:` in the screen file, updated after every run. |
-| Version | Footer: `<app> v<N> · build <commit> · deployed <time> · base-app <version>`. N is `APP_VERSION`, else the trailing number of `OPENSHIFT_BUILD_NAME`, which OpenShift sets in Docker-strategy builds (to confirm on the cluster). Platform version 0.2.0. |
+| Version | Footer: `<app> v<N> · build <commit> · deployed <time> · base-app <version>`. N is `APP_VERSION`, which the workflow sets to the Gitea Actions run number, else the trailing number of `OPENSHIFT_BUILD_NAME`, which OpenShift sets in Docker-strategy builds (to confirm on the cluster). Platform version 0.2.0. |
 | Tokens | The model client reads `usage.total_tokens` (or estimates 4 characters a token) and strips `<think>` blocks. Counters live in memory and reset with each build. |
 | Precision | `LLM_FAST_PRECISION` and `LLM_SMART_PRECISION` label the models on tiles and chips. Empty by default, so the page claims a precision only once someone has checked how the model is served. The earlier FP8 and NVFP4 defaults came from the paper's serving plan, not from a server. |
 | JSON mode | `LLM_FAST_JSON` and `LLM_SMART_JSON`: `schema` (default, `response_format` `json_schema`), `object` (`json_object`, with the schema added to the prompt) or `prompt` (no `response_format`, schema in the prompt). The other two modes show the model a filled-in example built from the schema, because small models copy a raw schema instead of filling it, and read the outermost `{…}` if the reply has text around it. Measured on 2026-11-26 with the NetConf Guard review: the ai3 Nemotron Super NIM took 10 s in `prompt`, 12 s in `object` and 132 s in `schema` (97 against 9 tokens a second, same answer); the Nano 8B NIM rejected `json_schema`, stalled on `json_object` and answered in `prompt`; the Ray Serve Nemotron Super hung or failed on `json_schema`. The lab uses `object` for smart and `prompt` for fast. Every answer is still checked against the screen's blocks. |
 | Answers | `score` takes `higher: worse` or `higher: better` for red, amber and green bands. Table columns named Severity, Risk or Priority show colored chips; Line, Fix, Command and Config line are monospace. |
-| Lead network example | `examples/netconf-guard/app/`: NetConf Guard, screen Network Config Review, three sample configs, a 25-rule hardening standard. Brief: `catalog/netconf-guard.md`. |
+| Lead network example | `examples/netconf-guard/app/`: NetConf Guard, screen Network Config Review, four sample configs (the last, "Lab switch, 2 small issues", is the quick demo), a 25-rule hardening standard. Brief: `catalog/netconf-guard.md`. |
 | Icons | Nine more Lucide icons vendored: zap, cpu, search, lock, coins, landmark, gauge, sliders-horizontal, info. |
 
 Still as v1: review layout only, no streaming or chat, stateless pods, port 8742, `make check`,
@@ -110,8 +110,8 @@ These are settled; reopen them only with the lab owner.
 |---|---|
 | `make dev` | Runs the app on port 8742 with live reload of `app/`. |
 | `make check` | Under 5 s, no GPU: platform PIN; external URLs; stdlib-only hook imports; app.yaml and every screen, with `knowledge:` confined to `app/`; brand contrast; every screen renders; every example runs end to end against the mock and renders; mock citations exist. |
-| `make wait` | Waits until the user's app URL serves the pushed commit. |
-| `make smoke` | Runs every example against the deployed app and real models and prints timings. |
+| `make wait` | With `GITEA_INSTANCE_URL` and `GITEA_TOKEN` (the lab VM, which cannot reach the app route): polls the repo's Gitea Actions tasks for the run of `HEAD`, up to 10 minutes, then prints `v<run number>` and the app URL from the repo's `APP_URL` variable or, without one, `APP_URL` in lab.env, and probes it once. Without them: polls `APP_URL/api/version` for the commit. |
+| `make smoke` | Probes `/api/version` for 5 s and prints skipped if the app is unreachable; otherwise runs the first example of each screen (`SMOKE_ALL=1`: every example) and prints timings. |
 
 ### Trust signals
 
@@ -222,6 +222,7 @@ hackathon-v2/
 │   │   ├── health.py                             model endpoint checks
 │   │   ├── hookrunner.py                         hooks.py and ctx
 │   │   ├── knowledge.py                          BM25 search
+│   │   ├── lab.py                                Gitea repo and app URL for make wait and make smoke
 │   │   ├── llm.py                                model client
 │   │   ├── main.py                               routes
 │   │   ├── pin.py                                platform/PIN hash

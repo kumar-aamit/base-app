@@ -23,6 +23,22 @@ def test_review_page_shows_inputs_examples_and_privacy_note(tmp_path):
     assert "What you enter stays in HQ data center" in page
 
 
+def test_progress_shows_above_any_answer_with_a_bar_and_elapsed_seconds(tmp_path):
+    c = client(tmp_path)
+    page = htmllib.unescape(c.get("/s/triage").text)
+    wrap = page.split('<section id="answer-wrap" class="answer">')[1]
+    working, answer = wrap.split('<div id="answer"')
+    assert 'hx-indicator="#answer-wrap"' in page and 'class="panel working"' in working
+    assert 'role="status"' in working and "Asking the smart model on-site…" in working
+    assert 'role="progressbar"' in working and "data-elapsed" in working
+    assert 'aria-live="polite"' in answer
+    css = c.get("/static/css/base.css").text
+    assert ".answer.htmx-request .working { display: flex; }" in css and "prefers-reduced-motion: reduce" in css
+    js = c.get("/static/js/review.js").text
+    for part in ("htmx:beforeRequest", "htmx:afterRequest", "htmx:sendError", "aria-busy", "Running…", ".disabled = on"):
+        assert part in js
+
+
 def test_example_run_renders_blocks_sources_and_route(tmp_path):
     frag = htmllib.unescape(client(tmp_path).post("/s/triage/run", data={"example": "0"}).text)
     assert "Likely password spray" in frag

@@ -228,6 +228,7 @@ matching step below, and build only that step. There is no finished app for this
 passing, a push, `make wait` and `make smoke`.
 
 ### Step 1: Build
+- First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.
 - `app.yaml`: name Trade Ticket Check, mark `circle-check`, brand `"#14532D"`, site
   `Trading desk, on-site`, screens `[ticket]`.
 - `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs:

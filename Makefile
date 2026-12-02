@@ -19,10 +19,10 @@ dev: $(PY)
 check: $(PY)
 	@PYTHONPATH=platform APP_DIR=app PLATFORM_DIR=platform $(PY) -m baseapp.check
 
-## Wait until your app URL serves the commit you just pushed
+## Wait for the Gitea build and deploy of the commit you just pushed; prints the version and the app URL
 wait: $(PY)
 	@$(LOAD_ENV); PYTHONPATH=platform $(PY) -m baseapp.wait
 
-## Run every example against the deployed app and the real models, with timings
+## Run the first example of each screen against the deployed app (SMOKE_ALL=1: every example); skips if unreachable
 smoke: $(PY)
 	@$(LOAD_ENV); PYTHONPATH=platform $(PY) -m baseapp.smoke

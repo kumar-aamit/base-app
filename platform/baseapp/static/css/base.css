@@ -184,8 +184,19 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
   cursor: pointer;
 }
 
-.answer .working { display: none; align-items: center; gap: 8px; padding: 16px 24px; margin-bottom: 12px; color: var(--muted); }
+.run:disabled, .chip:disabled { opacity: 0.6; cursor: progress; }
+
+.answer .working { display: none; flex-direction: column; gap: 12px; padding: 16px 24px; margin-bottom: 12px; }
 .answer.htmx-request .working { display: flex; }
+.working-line { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+.working .elapsed { margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.progress { position: relative; height: 6px; overflow: hidden; border-radius: 3px; background: var(--line); }
+.progress span { position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; border-radius: 3px; background: var(--brand);
+  animation: progress-slide 1.4s ease-in-out infinite; }
+@keyframes progress-slide { to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .progress span { left: 0; width: 100%; opacity: 0.5; animation: none; }
+}
 .answer.htmx-request #answer { opacity: 0.4; }
 .answer .empty { color: var(--muted); text-align: center; padding: 64px 32px; }
 .answer .notice { margin: 0; }

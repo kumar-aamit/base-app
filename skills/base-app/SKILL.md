@@ -32,14 +32,26 @@ user's team number. Work in exactly that one repo.
 5. If the folder already exists, check `git -C <folder> remote get-url origin`. If it ends in
    `/team-<N>.git`, run the `credential.helper` line from step 2, `git pull` and use it. If it names another team, use and delete nothing: tell
    the user which team it belongs to and ask what to do.
-6. Copy `lab.env.example` to `lab.env` (git-ignored) and set `APP_URL` to the team's app address
-   and `INSECURE_TLS=1`. Ask the user for the address if you do not have it. `make wait` and
-   `make smoke` read both.
+6. Copy `lab.env.example` to `lab.env` (git-ignored) and keep `INSECURE_TLS=1`. Leave `APP_URL`
+   empty: `make wait` and `make smoke` read it from the repo's `APP_URL` Actions variable, which
+   the lab sets from the real route. Never compose a URL. Ask the user for it, and set it in
+   `lab.env`, only if `make wait` says it is unknown.
+
+## Starting point
+
+`app/` starts as NetConf Guard, the finished app from `examples/netconf-guard/app/`. It is live
+after the first deploy, so the first push is a quick end-to-end demo. Then either:
+
+- **Change it:** the user asks for something on NetConf Guard; follow the loop below.
+- **Build a new app** from a brief in `catalog/` or the user's idea: first remove everything in
+  `app/` (`app.yaml`, `screens/`, `prompts/`, `knowledge/`, `data/`, `hooks.py`), then build the
+  new app, copying patterns from `examples/`. Never mix the two apps.
 
 ## The loop
 
 1. Read the request, the brief in `catalog/` if one is named, and the finished app in `examples/`
-   closest to it (`alert-triage` or `netconf-guard`).
+   closest to it (`alert-triage` or `netconf-guard`). A new app starts with an empty `app/`
+   (Starting point above).
    Users type short prompts in their own words. If the brief has **What each prompt builds**, match
    the prompt to its step (usually the next one `app/` does not have yet), take every detail the
    prompt leaves out from that step, and build only that step. Later prompts in the same chat
@@ -48,7 +60,13 @@ user's team number. Work in exactly that one repo.
 3. Run `make check`. It names the file, the field and the fix; do what it says and run it again.
 4. Run `make dev` and try an example: `curl -s localhost:8742/api/screens/<screen>/run -H 'content-type: application/json' -d '{"example": 0}'`.
 5. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
-6. Report the app URL from `lab.env` and the timings `make smoke` printed.
+   `make wait` waits for the Gitea Actions build and deploy of your commit (up to 10 minutes) and
+   prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
+   `make smoke` runs the first example of each screen, or prints `skipped:` when this machine
+   cannot reach the app.
+6. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
+   timings or that it was skipped. If `make wait` says the URL is unknown, ask the user for it;
+   never write one from the team number, namespace or cluster name.
 
 ## app/ layout
 
@@ -189,8 +207,9 @@ Errors name the line: `app/hooks.py line 12: KeyError: 'owner' (while running pr
 
 ## Recipes
 
-- **Build an app from a brief:** app.yaml, one screen with the brief's inputs and a `text` answer,
-  its prompt, the brief's synthetic data, two examples with mocks.
+- **Build an app from a brief:** remove the NetConf Guard starter from `app/`, then app.yaml, one
+  screen with the brief's inputs and a `text` answer, its prompt, the brief's synthetic data, two
+  examples with mocks.
 - **Ground it in documents:** add `knowledge/` files and `knowledge: knowledge/`; add a `checklist`
   and tell the prompt to cite `[n]`; update the mocks with real `[n]` from the search.
 - **Shape the answer:** add `score`, `table` or `checklist` blocks, describe each in the prompt,

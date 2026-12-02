@@ -1,4 +1,5 @@
-// Example chips fill the form and run it; the response route gets the browser-measured total.
+// Example chips fill the form and run it; while it runs, the form is locked and the elapsed seconds count up;
+// the response route gets the browser-measured total.
 (function () {
   const form = document.querySelector(".review-form");
   if (!form) return;
@@ -30,8 +31,37 @@
     form.querySelectorAll("[data-file-note]").forEach((n) => (n.textContent = ""));
   });
 
+  const answer = document.getElementById("answer");
+  const elapsed = document.querySelector("#answer-wrap [data-elapsed]");
+  const bar = document.querySelector('#answer-wrap [role="progressbar"]');
+  const run = form.querySelector(".run");
   let started = 0;
-  document.body.addEventListener("htmx:beforeRequest", () => (started = performance.now()));
+  let ticker = 0;
+
+  function tick() {
+    const s = Math.floor((performance.now() - started) / 1000);
+    elapsed.textContent = `${s} s`;
+    bar.setAttribute("aria-valuetext", `${s} seconds`);
+  }
+
+  function busy(on) {
+    clearInterval(ticker);
+    answer.setAttribute("aria-busy", String(on));
+    run.disabled = on;
+    run.textContent = on ? "Running…" : "Run";
+    form.querySelectorAll(".chip").forEach((c) => (c.disabled = on));
+    if (on) {
+      tick();
+      ticker = setInterval(tick, 1000);
+    }
+  }
+
+  form.addEventListener("htmx:beforeRequest", () => {
+    started = performance.now();
+    busy(true);
+  });
+  ["htmx:afterRequest", "htmx:sendError", "htmx:timeout", "htmx:abort"].forEach((name) =>
+    form.addEventListener(name, () => busy(false)));
   document.body.addEventListener("htmx:afterSwap", (e) => {
     const result = e.detail.target.querySelector(".result");
     if (!result || !started) return;
