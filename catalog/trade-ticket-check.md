@@ -77,14 +77,9 @@ how the ccxt repo rounds an order's amount and price to a market's precision: as
 catalog/trade-ticket-check/step-2b-rules.md and build only what it lists.
 ```
 
-Expected: OpenClaw asks DeepWiki first, once. The question passes on the way out, but its answer
-contains code, and Code Detection on the response blocks it: OpenClaw shows the line
-`DeepWiki: Response blocked due to violations: Code Detection`, does not retry, then fetches the
-rules and writes the check from the step file anyway. In the AI Defense event log: one DeepWiki
-event, rule action Block, message type Response, guardrail Security (Code Detection); the event
-shows the answer it stopped. More than one event means OpenClaw retried. This is AI Defense
-during the build: public code does not flow into the desk's app unchecked. If the answer comes through, the lab's policy has Code Detection off; the check is
-still built without copying it.
+Expected: DeepWiki's answer contains code, so AI Defense blocks it on the way back. The chat
+shows a DeepWiki line with the block, and the AI Defense event log shows one DeepWiki event:
+Block, Response, Security. The check is built anyway.
 
 Prompt 3, Shape the answer:
 
