@@ -29,6 +29,13 @@ def test_netconf_brief_has_three_prompts():
     assert len(prompts("catalog/netconf-guard.md")) == 3
 
 
+def test_trade_ticket_build_prompts_each_name_an_existing_step_file():
+    brief = prompts("catalog/trade-ticket-check.md")
+    named = [re.findall(r"catalog/trade-ticket-check/[\w-]+\.md", p) for p in brief[1:5]]
+    assert [len(n) for n in named] == [1, 1, 1, 1]
+    assert all((ROOT / n[0]).is_file() for n in named)
+
+
 def test_guide_sends_the_briefs_three_prompts_word_for_word():
     brief = prompts("catalog/it-alert-triage.md")
     assert len(brief) == 3 and prompts("GUIDE.md") == brief

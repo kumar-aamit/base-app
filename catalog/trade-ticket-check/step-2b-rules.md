@@ -1,0 +1,34 @@
+# Trade Ticket Check, step 2b: Instrument rules
+
+For the harness. Steps 1 and 2 are already in `app/`. Build only what this file lists, nothing
+from the other step files. End with `make check` passing, a push, `make wait` and `make smoke`.
+
+## Fetch the rules
+- You fetch the rules while building; the app makes no network calls. Call `get_instrument` on the
+  mcporter server `cryptocom` once for each instrument in the sample tickets and in
+  `data/clients.csv` (BTC_USD, ETH_USD, SOL_USD, XRP_USD), sending only the instrument name, such
+  as `BTC_USD`. Never send a ticket, a name or an identifier.
+- If `cryptocom` cannot be reached, stop and tell the user that the market data server could not
+  be reached, so the lab staff can fix it. Never fetch the rules another way and never make them
+  up. The rules differ by instrument: take each row from that instrument's own reply.
+
+## What to build
+- `data/instruments.csv`: columns instrument, price_tick_size, qty_tick_size, quantity_decimals,
+  quote_decimals, tradable, fetched_at (UTC, such as `2026-11-30T15:25:00Z`), source
+  `Crypto.com Exchange`. Copy the step sizes as returned, such as `0.01` and `0.00001`. No URL in
+  the file.
+- `hooks.py` `ticket_checks` gains a precision check, standard library only: whether the quantity
+  is a whole multiple of qty_tick_size and the limit price a whole multiple of price_tick_size
+  (compare with `decimal.Decimal` from the text, not floats; a market order has no limit price to
+  check), whether the instrument is tradable, the step sizes, and the rules' fetched_at.
+- The prompt says a quantity or limit price off the step size is at least a hold, and an
+  instrument that is not tradable is a reject; quote the step size in the verdict.
+- If an example's quantity or limit price does not fit its instrument's steps, move it onto the
+  nearest step so its verdict does not change. Both mocks mention that the precision check passes.
+
+## Not in this step
+`knowledge/`, the score, table and checklist, the third example. Do not call DeepWiki.
+
+## Check after the push
+The verdicts still start with reject and hold, and say the quantity and limit price fit the
+instrument's step sizes.
