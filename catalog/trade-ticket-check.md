@@ -51,15 +51,26 @@ quantity of 0.05 and a limit price with two decimals), so the precision check pa
 verdicts above stay as they are. A quantity or limit price off the step size is at least a hold.
 
 ## Prompts to send
-What the lab user types, one at a time. After each one the harness checks, pushes and reports
-the app URL; open it and click an example before sending the next.
+What the lab user types, one at a time, in a new chat. Prompt 0 only clones the team repo; send
+prompt 1 only after it says the repo is cloned. After each later prompt the harness checks, pushes
+and reports the app URL; open it and click an example before sending the next.
+
+Prompt 0, Clone (replace `<N>` with your team number):
+
+```text
+My team number is <N>. Clone my team repo and tell me which app is in it now. Don't build or
+change anything yet.
+```
+
+Expected: it clones `team-<N>` and says the repo holds NetConf Guard. If it asks for the number
+again or says the clone failed, answer with the number only, such as `3`.
 
 Prompt 1, Build:
 
 ```text
 Build a trade ticket check for our middle-office desk. An analyst pastes a held order ticket and
 picks the client, and gets a verdict: release, hold or reject. Make up sample clients and tickets
-to try it with. Use the Trade Ticket Check brief.
+to try it with. Use the Trade Ticket Check brief in our team repo.
 ```
 
 Prompt 2, Real prices:
@@ -225,7 +236,11 @@ message type Response and Code Detection.
 For the harness. A prompt says what the user wants; take every detail it leaves out from the
 matching step below, and build only that step. There is no finished app for this brief in
 `examples/`: copy the patterns from `examples/alert-triage/app/`. Each step ends with `make check`
-passing, a push, `make wait` and `make smoke`.
+passing, a push, `make wait` and `make smoke`. Example labels contain no colons.
+
+### Step 0: Clone
+- Clone only the user's team repo, as in `skills/base-app/SKILL.md`, Clone the team repo. Then
+  name the app in `app/app.yaml`. Change, commit and push nothing.
 
 ### Step 1: Build
 - First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.
@@ -243,7 +258,7 @@ passing, a push, `make wait` and `make smoke`.
   four), CL-1004 Northwind Digital Assets Fund (institution, 5000000, all four), CL-1005 Yusuf
   Brennan (professional, 150000, BTC_USD ETH_USD), CL-1006 Saskia Moravec (retail, 5000, BTC_USD).
 - Two examples with mock answers, each ticket written in the ticket format with an invented date
-  of birth, a made-up national ID like the one above and the made-up IBAN: "Fat finger: buy 25% over
+  of birth, a made-up national ID like the one above and the made-up IBAN: "Fat finger, buy 25% over
   market" (TKT-<team>-0401, CL-1003, buy 0.5 BTC_USD, limit order, client CL-1003; mock: reject,
   the limit is far above the market) and "Over the client's limit" (TKT-<team>-0402, CL-1001, buy
   ETH_USD at a fair limit, order value about 75000 US dollars, client CL-1001; mock: hold, three
