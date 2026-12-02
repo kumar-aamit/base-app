@@ -132,10 +132,12 @@ get back. The harness decides the details, so if an answer looks wrong, say what
 
 ## Or: build Trade Ticket Check
 
-**Trade Ticket Check** (trading) is built the same way in four prompts, 1, 2, 2b and 3: a
-middle-office analyst pastes a held crypto order ticket, picks the client, and gets release, hold
-or reject with a risk score, a table of checks and next steps from the desk policies. Its prompts
-are in `catalog/trade-ticket-check.md`. Start a new harness chat as for NetConf Guard.
+**Trade Ticket Check** (trading) is built in four prompts, 1, 2, 2b and 3, after prompt 0
+clones your team repo: a middle-office analyst pastes a held crypto order ticket, picks the
+client, and gets release, hold or reject with a risk score, a table of checks and next steps from
+the desk policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
+and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app is in it
+now. Don't build or change anything yet.* Send prompt 1 only after it says the repo is cloned.
 
 After each prompt, open your app and check:
 
