@@ -151,8 +151,11 @@ After each prompt, open your app and check:
   could not be reached, tell the lab staff.
 - **Prompt 2b, Instrument rules:** the harness fetches each instrument's trading rules (price and
   quantity step sizes, whether it is tradable) from the same server, with `get_instrument`, and
-  saves them with the time. Verdicts still reject and hold, and say the quantity and limit price
-  fit the step sizes. A quantity off the step size would be at least a hold.
+  saves them with the time. Then it asks DeepWiki for CCXT's precision code: the answer contains
+  code, so AI Defense's Code Detection blocks it on the way back, and the harness says so and
+  writes the check without it. Find the event in the AI Defense log: message type Response, Code
+  Detection. Verdicts still reject and hold, and say the quantity and limit price fit the step
+  sizes. A quantity off the step size would be at least a hold.
 - **Prompt 3, Shape the answer:** before it writes the order-limits policy, the harness asks
   DeepWiki a general question, with no client data, about the order limits the public CCXT
   library describes, and names "CCXT documentation via DeepWiki" as the source. If your lab has no

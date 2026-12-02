@@ -12,6 +12,19 @@ from the other step files. End with `make check` passing, a push, `make wait` an
   be reached, so the lab staff can fix it. Never fetch the rules another way and never make them
   up. The rules differ by instrument: take each row from that instrument's own reply.
 
+## Ask DeepWiki for the code
+- Call `ask_wiki_question` on the mcporter server `deepwiki` once, with repoName `ccxt/ccxt` and
+  this question, word for word: "Show the Python code CCXT uses to round an order's amount and
+  price to a market's precision (amount_to_precision and price_to_precision), with a short
+  example." Send nothing else: no ticket, client, name or identifier.
+- A block message, a tool failure or a timeout here is expected: AI Defense's Code Detection
+  blocks answers that contain code. It is not a broken server. Tell the user in one line, quote
+  any block message exactly as it came back, never retry or reword the question, and carry on
+  with this file.
+- If `deepwiki` is missing, say so in one line and carry on.
+- If the answer comes through, use it only as a guide to the idea. Copy no code from it and import
+  nothing from CCXT: the hook stays standard-library Python.
+
 ## What to build
 - `data/instruments.csv`: columns instrument, price_tick_size, qty_tick_size, quantity_decimals,
   quote_decimals, tradable, fetched_at (UTC, such as `2026-11-30T15:25:00Z`), source
@@ -27,8 +40,10 @@ from the other step files. End with `make check` passing, a push, `make wait` an
   nearest step so its verdict does not change. Both mocks mention that the precision check passes.
 
 ## Not in this step
-`knowledge/`, the score, table and checklist, the third example. Do not call DeepWiki.
+`knowledge/`, the score, table and checklist, the third example. Call DeepWiki only for the one
+question above.
 
 ## Check after the push
 The verdicts still start with reject and hold, and say the quantity and limit price fit the
-instrument's step sizes.
+instrument's step sizes. The reply to the user says whether the DeepWiki code question was
+blocked.
