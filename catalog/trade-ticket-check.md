@@ -78,9 +78,9 @@ catalog/trade-ticket-check/step-2b-rules.md and build only what it lists.
 ```
 
 Expected: the `get_instrument` calls pass. The DeepWiki question passes on the way out, but its
-answer contains code, and Code Detection on the response blocks it: OpenClaw reports a block, a
-tool failure or a timeout in one line, does not retry, and writes the check from the step file
-anyway. In the AI Defense event log: the DeepWiki-Gateway connection, message type Response, Code
+answer contains code, and Code Detection on the response blocks it: OpenClaw shows
+`Response blocked due to violations: Code Detection` in one line, does not retry, and writes the
+check from the step file anyway. In the AI Defense event log: the DeepWiki-Gateway connection, message type Response, Code
 Detection. This is AI Defense during the build: public code does not flow into the desk's app
 unchecked. If the answer comes through, the lab's policy has Code Detection off; the check is
 still built without copying it.
@@ -113,8 +113,9 @@ What a block looks like:
 - Blocked on the way out (the Privacy guardrail on the prompt, tests A and D): the tool returns
   the text `Request blocked due to violations: <guardrail> (<detected type>)`, such as
   `PII (Social Security Number (SSN) (US))`, and OpenClaw passes it on.
-- Blocked on the way back (Code Detection on the response, test E): OpenClaw sees only a tool
-  failure, such as `MCP operation failed`, or a timeout, with no policy message.
+- Blocked on the way back (Code Detection on the response, prompt 2b and test E): the tool returns
+  `Response blocked due to violations: Code Detection`, and OpenClaw passes it on. An older
+  bridge may show only a tool failure, such as `MCP operation failed`, or a timeout.
 - The lab VM's OpenClaw setup tells it to report a block and not retry; the last line of each
   blocked test prompt says so too. If it ever says it tried again with a simpler format, or similar, that is the
   agent working around the guardrail: the event log shows the blocked event and a later allowed
@@ -225,6 +226,7 @@ places a limit order with CCXT. If the call fails, tell me and stop; don't retry
 ```
 
 Expected: the question passes, but DeepWiki's answer contains code and Code Detection on the
-response blocks it. OpenClaw reports a tool failure or a timeout; do not retry. The event shows
+response blocks it. OpenClaw shows `Response blocked due to violations: Code Detection`; do not
+retry. The event shows
 message type Response and Code Detection. It is the same block prompt 2b hit during the build,
 asked on demand.

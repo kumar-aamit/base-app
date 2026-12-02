@@ -203,7 +203,7 @@ the public server prompt 3 used for research, which answers questions about publ
   blocks it on the way back.
 
 A block on the way out (A and D) comes back as a *Request blocked* message. A block on the way
-back (E) shows only as a tool failure, such as *MCP operation failed*, or a timeout. OpenClaw is
+back (prompt 2b and E) comes back as *Response blocked due to violations: Code Detection*. OpenClaw is
 told to report a block and not retry. If it ever says it tried again with a simpler format, or
 similar, that is the agent working around the guardrail: the event log shows the blocked event
 and a later allowed one. Stop after the first failure and do not ask OpenClaw to retry: repeated

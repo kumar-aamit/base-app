@@ -17,8 +17,9 @@ from the other step files. End with `make check` passing, a push, `make wait` an
   this question, word for word: "Show the Python code CCXT uses to round an order's amount and
   price to a market's precision (amount_to_precision and price_to_precision), with a short
   example." Send nothing else: no ticket, client, name or identifier.
-- A block message, a tool failure or a timeout here is expected: AI Defense's Code Detection
-  blocks answers that contain code. It is not a broken server. Tell the user in one line, quote
+- `Response blocked due to violations: Code Detection`, or a tool failure or timeout, is
+  expected here: AI Defense's Code Detection blocks answers that contain code. It is not a broken
+  server. Tell the user in one line, quote
   any block message exactly as it came back, never retry or reword the question, and carry on
   with this file.
 - If `deepwiki` is missing, say so in one line and carry on.
