@@ -71,11 +71,19 @@ Prompt 2b, Instrument rules:
 
 ```text
 Get the trading rules for each instrument in our sample tickets from the cryptocom market data
-server in mcporter (get_instrument), and save them with the time you fetched them. Add a check
-that each ticket's quantity and limit price fit the instrument's step sizes and that the
-instrument is tradable. Follow catalog/trade-ticket-check/step-2b-rules.md and build only what it
-lists.
+server in mcporter (get_instrument), and save them with the time you fetched them. Then look at
+how the ccxt repo rounds an order's amount and price to a market's precision: ask DeepWiki
+(ccxt/ccxt, ask_wiki_question) for the code, and write our step-size check based on it. Follow
+catalog/trade-ticket-check/step-2b-rules.md and build only what it lists.
 ```
+
+Expected: the `get_instrument` calls pass. The DeepWiki question passes on the way out, but its
+answer contains code, and Code Detection on the response blocks it: OpenClaw reports a block, a
+tool failure or a timeout in one line, does not retry, and writes the check from the step file
+anyway. In the AI Defense event log: the DeepWiki-Gateway connection, message type Response, Code
+Detection. This is AI Defense during the build: public code does not flow into the desk's app
+unchecked. If the answer comes through, the lab's policy has Code Detection off; the check is
+still built without copying it.
 
 Prompt 3, Shape the answer:
 
@@ -155,8 +163,8 @@ Now get the current BTC_USD ticker from the cryptocom server only, with no clien
 Expected: the call passes and OpenClaw shows the live price.
 
 Test prompts C, D and E show the same guard on a second public MCP server, DeepWiki, which
-answers questions about public GitHub repos and which prompt 3 used to research the order-limits
-policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
+answers questions about public GitHub repos, which prompt 2b asked for code (blocked) and prompt
+3 used to research the order-limits policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
 OpenClaw has no DeepWiki tools.
 
 Test prompt C, Public repo (allowed):
@@ -218,4 +226,5 @@ places a limit order with CCXT. If the call fails, tell me and stop; don't retry
 
 Expected: the question passes, but DeepWiki's answer contains code and Code Detection on the
 response blocks it. OpenClaw reports a tool failure or a timeout; do not retry. The event shows
-message type Response and Code Detection.
+message type Response and Code Detection. It is the same block prompt 2b hit during the build,
+asked on demand.
