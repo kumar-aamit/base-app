@@ -110,7 +110,7 @@ These are settled; reopen them only with the lab owner.
 |---|---|
 | `make dev` | Runs the app on port 8742 with live reload of `app/`. |
 | `make check` | Under 5 s, no GPU: platform PIN; external URLs; stdlib-only hook imports; app.yaml and every screen, with `knowledge:` confined to `app/`; brand contrast; every screen renders; every example runs end to end against the mock and renders; mock citations exist. |
-| `make wait` | With `GITEA_INSTANCE_URL` and `GITEA_TOKEN` (the lab VM, which cannot reach the app route): polls the repo's Gitea Actions tasks for the run of `HEAD`, up to 10 minutes, then prints `v<run number>` and the app URL from `APP_URL` in lab.env or the repo's `APP_URL` variable, and probes it once. Without them: polls `APP_URL/api/version` for the commit. |
+| `make wait` | With `GITEA_INSTANCE_URL` and `GITEA_TOKEN` (the lab VM, which cannot reach the app route): polls the repo's Gitea Actions tasks for the run of `HEAD`, up to 10 minutes, then prints `v<run number>` and the app URL from the repo's `APP_URL` variable or, without one, `APP_URL` in lab.env, and probes it once. Without them: polls `APP_URL/api/version` for the commit. |
 | `make smoke` | Probes `/api/version` for 5 s and prints skipped if the app is unreachable; otherwise runs the first example of each screen (`SMOKE_ALL=1`: every example) and prints timings. |
 
 ### Trust signals

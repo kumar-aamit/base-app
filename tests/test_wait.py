@@ -64,9 +64,14 @@ def test_success_reports_the_run_number_and_the_url_from_the_repo_variable(capsy
     assert "v12 live in 15 s at https://team-7.apps.example.com" in out
 
 
-def test_app_url_in_lab_env_wins_over_the_variable(capsys):
-    code, out = main(capsys, ["success"], env={"APP_URL": "https://mine.example.com"}, url_var="https://other.example.com")
-    assert code == 0 and "at https://mine.example.com" in out and "other" not in out
+def test_repo_variable_wins_over_app_url_in_lab_env(capsys):
+    code, out = main(capsys, ["success"], env={"APP_URL": "https://guessed.example.com"}, url_var="https://real.example.com")
+    assert code == 0 and "at https://real.example.com" in out and "guessed" not in out
+
+
+def test_app_url_in_lab_env_is_used_when_the_repo_has_no_variable(capsys):
+    code, out = main(capsys, ["success"], env={"APP_URL": "https://mine.example.com"}, url_var=None)
+    assert code == 0 and "at https://mine.example.com" in out
 
 
 def test_unreachable_app_still_counts_as_deployed(capsys):

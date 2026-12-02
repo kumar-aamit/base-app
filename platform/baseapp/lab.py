@@ -48,11 +48,11 @@ def gitea(env: Mapping[str, str], remote: str | None = None, fetch: Callable[[st
 
 
 def app_url(env: Mapping[str, str], repo: Gitea | None) -> str:
-    """APP_URL from lab.env, else the repo's APP_URL Actions variable, else ""."""
-    url = env.get("APP_URL", "").strip()
-    if not url and repo is not None:
+    """The repo's APP_URL Actions variable, set by the lab from the real route, else APP_URL from lab.env, else ""."""
+    url = ""
+    if repo is not None:
         try:
             url = str(repo.fetch(f"{repo.api}/actions/variables/APP_URL").get("data") or "").strip()
         except (OSError, ValueError):
             url = ""
-    return url.rstrip("/")
+    return (url or env.get("APP_URL", "").strip()).rstrip("/")
