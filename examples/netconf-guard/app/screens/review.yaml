@@ -143,3 +143,64 @@ examples:
         behind it is exposed, and its own SSH is open to the internet on an obsolete protocol. Replace the
         any-to-any rule with explicit permits before anything else, then restrict SSH to the inside
         management subnet on version 2. The remaining items cut reconnaissance and turn detection back on.
+  - label: "Lab switch, 2 small issues"
+    inputs:
+      platform: Cisco IOS XE switch
+      config: |
+        hostname LAB-SW-01
+        !
+        service password-encryption
+        service timestamps log datetime msec localtime show-timezone
+        enable secret 9 $9$Lb3kQz8vT1xWnE$Hq7RtYc2mJ5dPa0sVg9uNe4oKw6lXi3bFz1yCr8hUjQ
+        username netops privilege 15 secret 9 $9$Pn6sDf2aR8yLcM$Wt5kZq1vHe7jBo3xGu9iSm0dYr4lNa6pCf2hTe8wQzE
+        aaa new-model
+        aaa authentication login default group tacacs+ local
+        login block-for 120 attempts 5 within 60
+        !
+        ip ssh version 2
+        ip http server
+        ip http secure-server
+        ip dhcp snooping
+        ip dhcp snooping vlan 30
+        !
+        ip access-list standard MGMT
+         permit 10.20.0.0 0.0.0.255
+        ip access-list standard SNMP-POLLERS
+         permit 10.20.0.15
+        snmp-server group NETMON v3 priv access SNMP-POLLERS
+        logging buffered 64000
+        logging host 10.20.0.20
+        ntp authenticate
+        ntp trusted-key 1
+        ntp server 10.20.0.10 key 1
+        !
+        interface GigabitEthernet1/0/1
+         description Lab bench 1
+         switchport mode access
+         switchport access vlan 30
+         spanning-tree portfast
+         spanning-tree bpduguard enable
+         storm-control broadcast level 5
+        !
+        interface GigabitEthernet1/0/2
+         description Lab bench 2
+         switchport mode access
+         switchport access vlan 30
+         spanning-tree portfast
+         storm-control broadcast level 5
+        !
+        line vty 0 4
+         access-class MGMT in
+         exec-timeout 10 0
+         transport input ssh
+        !
+        end
+    mock:
+      risk: {value: 24, label: Low risk}
+      issues:
+        - {Line: "ip http server", Issue: "Plain HTTP management is on next to HTTPS", Severity: Medium, Rule: "1.4", Fix: "no ip http server"}
+        - {Line: "interface GigabitEthernet1/0/2", Issue: "PortFast without BPDU Guard", Severity: Low, Rule: "4.1", Fix: "spanning-tree bpduguard enable"}
+      why: >-
+        This switch follows the standard almost everywhere: SSH only from the management network,
+        strong secrets, SNMPv3 and remote logging. Turn off plain HTTP, and add BPDU Guard to bench
+        port 2 so a switch plugged in there cannot disturb spanning tree. Both are one-line fixes.

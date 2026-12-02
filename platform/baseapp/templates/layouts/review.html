@@ -28,7 +28,11 @@
   </form>
 
   <section id="answer-wrap" class="answer">
-    <div class="panel working">{{ icon("server") }} Asking the {{ screen.model }} model on-site…</div>
+    <div class="panel working">
+      <p class="working-line" role="status">{{ icon("server") }} <span>Asking the {{ screen.model }} model on-site…</span>
+        <span class="elapsed" data-elapsed aria-hidden="true">0 s</span></p>
+      <div class="progress" role="progressbar" aria-label="Waiting for the answer" aria-valuetext="0 seconds"><span></span></div>
+    </div>
     <div id="answer" aria-live="polite">
       <div class="panel empty"><p>Pick an example or fill in the form, then press Run.</p></div>
     </div>

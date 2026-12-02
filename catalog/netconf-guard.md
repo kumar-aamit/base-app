@@ -64,10 +64,12 @@ and show a count of reviews and the last review time at the top.
 ## What each prompt builds
 For the harness. A prompt says what the user wants; take every detail it leaves out from the
 matching step below, and build only that step. `examples/netconf-guard/app/` is the app after step
-3, so copy from it only what the current step lists. Each step ends with `make check` passing, a
-push, `make wait` and `make smoke`.
+3 plus a fourth sample, "Lab switch, 2 small issues", that only the starter has, so copy from it
+only what the current step lists. Each step ends with `make check` passing, a push, `make wait`
+and `make smoke`.
 
 ### Step 1: Build
+- First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.
 - `app.yaml`: name NetConf Guard, screens `[review]`. No mark or brand yet.
 - `screens/review.yaml`: title Network Config Review, review layout, fast model, `reasoning: off`,
   `output: json`. Inputs: `config` (textarea, "Device config"), `platform` (select, "Platform",
