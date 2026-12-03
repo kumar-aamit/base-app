@@ -36,6 +36,9 @@ ASKS = {
                 "tools working during an internet outage and avoids a per-token bill for high-volume work.",
     },
 }
+AO_MEANING = ("The app itself makes no internet calls. After each answer, its screen, model, timings and "
+              "token count go through the cluster's collector to Splunk Agent Observability. What you type "
+              "and the answer stay on-site.")
 LOAD_REQUESTS = 10
 LOAD_PROMPT = "Reply with one word: the severity (low, medium or high) of 'interface Gi1/0/3 changed state to down'."
 
@@ -136,6 +139,8 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
              f"{plural(passages, 'section')} · {search_ms:.0f} ms" if passages else "no documents yet",
              "Searches the documents in your app, such as a standard or a runbook, and gives the model the "
              "relevant sections. It runs inside the app.", "ok" if passages else "skip"),
+        Tile("airgap", "Air-gapped", "wifi-off", "Metadata out", "0 external calls · AO on", AO_MEANING)
+        if settings.ao_enabled else
         Tile("airgap", "Air-gapped", "wifi-off", "On", "0 external calls",
              "Nothing in your app reaches the internet. Scripts, styles, fonts and models are all on-site, "
              "so it keeps working offline."),
@@ -180,8 +185,9 @@ def chips(screen: ScreenSpec, settings: Settings, site: str, stats: Stats,
     for c in chosen:
         label = c.label or CHIP_LABELS[c.kind]
         value, meaning = {
-            "airgap": ("On", "Nothing in this app reaches the internet. Scripts, styles and the model are "
-                             "all on-site, so it keeps working offline."),
+            "airgap": ("Metadata out", AO_MEANING) if settings.ao_enabled else (
+                "On", "Nothing in this app reaches the internet. Scripts, styles and the model are all on-site, "
+                      "so it keeps working offline."),
             "stored": ("None", f"What you enter goes only to the {screen.model} model in {site} for this "
                                "answer. It is never written to disk or logs."),
             "runs": (f"{runs} · $0", f"Answers since this build started, and what they cost. On-site models "
