@@ -1,0 +1,69 @@
+# Splunk Agent Observability for base-app: an overlay on the lab cluster's splunk-otel-collector Helm values.
+#
+#   helm upgrade splunk-otel-collector splunk-otel-collector-chart/splunk-otel-collector \
+#     -n <collector-namespace> --reuse-values -f deploy/splunk-ao/collector-values.yaml
+#
+# Every team app posts one GenAI trace per answer (metadata only, see platform/baseapp/telemetry.py) to
+# the agent's otlp/agent_obs receiver on :4319, with a `logstream: team-N` header. The receiver keeps
+# that header as client metadata, batch/agent_obs never mixes two teams in one batch, and
+# headers_setter/agent_obs copies it onto the export, so each team lands in its own Agent stream
+# (created on first ingest, like the project). The AO token lives only here, never in a team pod.
+#
+# Before applying:
+#   oc -n <collector-namespace> create secret generic splunk-ao --from-literal=token=<O11y INGEST token>
+#   Set the realm in traces_endpoint and the project name below.
+#   Compare service.extensions with the rendered agent config (helm get manifest ... | grep -A6
+#   'extensions:'): Helm replaces lists, so this one must name every extension the agent already runs.
+agent:
+  service:
+    enabled: true            # splunk-otel-collector-agent Service, internalTrafficPolicy Local
+  ports:
+    otlp-agent-obs:
+      containerPort: 4319
+      protocol: TCP
+      enabled_for: [traces]
+  extraEnvs:
+    - name: SPLUNK_AO_TOKEN
+      valueFrom:
+        secretKeyRef:
+          name: splunk-ao
+          key: token
+  config:
+    receivers:
+      otlp/agent_obs:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4319
+            include_metadata: true
+    processors:
+      # Agent Observability rejects batches without GenAI spans ("No GenAI patterns detected").
+      filter/genai_only:
+        error_mode: ignore
+        traces:
+          span:
+            - 'attributes["gen_ai.operation.name"] == nil'
+      batch/agent_obs:
+        metadata_keys: [logstream]
+    extensions:
+      headers_setter/agent_obs:
+        headers:
+          - action: upsert
+            key: logstream
+            from_context: logstream
+            default_value: base-app
+    exporters:
+      # Header keys are fixed by Agent Observability: X-SF-Token, project, logstream (the Agent stream).
+      otlphttp/agent_obs:
+        traces_endpoint: https://ingest.us1.observability.splunkcloud.com/v2/trace/otlp
+        headers:
+          X-SF-Token: ${env:SPLUNK_AO_TOKEN}
+          project: Hackathon v2
+        auth:
+          authenticator: headers_setter/agent_obs
+    service:
+      extensions: [health_check, headers_setter, k8s_observer, zpages, headers_setter/agent_obs]
+      pipelines:
+        traces/agent_obs:
+          receivers: [otlp/agent_obs]
+          processors: [memory_limiter, filter/genai_only, batch/agent_obs]
+          exporters: [otlphttp/agent_obs]

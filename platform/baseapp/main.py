@@ -15,7 +15,7 @@ from markupsafe import Markup
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile
 
-from . import __version__
+from . import __version__, telemetry
 from .appspec import ICON_DIR, AppSpec, AppSpecError, load_app_spec
 from .config import Settings
 from .files import extract_text
@@ -104,6 +104,16 @@ def create_app(settings: Settings) -> FastAPI:
     stats = Stats()
     app.state.stats = stats
     indexes = rt.indexes if rt else {}
+    sending: set[asyncio.Task] = set()
+
+    def record(screen, result: RunResult) -> None:
+        stats.record_run(screen.name, result.total_ms, result.tokens)
+        if settings.ao_enabled and not result.mocked:
+            body = telemetry.answer_trace(settings, spec.name, screen, result)
+            task = asyncio.create_task(telemetry.send(http_client(), settings,
+                                                      telemetry.stream_name(settings, spec.name), body))
+            sending.add(task)
+            task.add_done_callback(sending.discard)
 
     def page_context(**extra) -> dict:
         screens = list(rt.screens.values()) if rt else []
@@ -239,7 +249,7 @@ def create_app(settings: Settings) -> FastAPI:
             result = await run_screen(rt, screen, inputs, example, http_client())
         except RunError as exc:
             return templates.TemplateResponse(request, "partials/run_error.html", {"message": str(exc)})
-        stats.record_run(name, result.total_ms, result.tokens)
+        record(screen, result)
         return templates.TemplateResponse(request, "partials/answer.html", {
             "screen": screen, "r": result, "site": site, "chips": screen_chips(screen),
             "cite": lambda ref: _source_label(result, ref)})
@@ -251,7 +261,7 @@ def create_app(settings: Settings) -> FastAPI:
             result = await run_screen(rt, screen, body.inputs, body.example, http_client())
         except RunError as exc:
             return JSONResponse({"error": str(exc)}, status_code=422)
-        stats.record_run(name, result.total_ms, result.tokens)
+        record(screen, result)
         return {
             "answer": result.answer,
             "sources": [{"n": i, "source": p.source, "heading": p.heading} for i, p in enumerate(result.sources, 1)],

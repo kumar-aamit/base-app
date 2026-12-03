@@ -54,6 +54,13 @@ class Settings:
     smart: ModelEndpoint
     lab_user: str = ""
     version: str = "dev"
+    ao_otlp_url: str = ""
+    ao_stream: str = ""
+
+    @property
+    def ao_enabled(self) -> bool:
+        """Answer metadata goes to Splunk Agent Observability through the cluster's OTel Collector."""
+        return bool(self.ao_otlp_url)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -70,4 +77,6 @@ class Settings:
                                 env.get("LLM_SMART_PRECISION", ""), env.get("LLM_SMART_JSON", "schema")),
             lab_user=env.get("LAB_USER", "").strip(),
             version=app_version(env),
+            ao_otlp_url=env.get("AO_OTLP_URL", "").strip().rstrip("/"),
+            ao_stream=(env.get("AO_AGENT_STREAM", "").strip() or env.get("LAB_USER", "").strip()),
         )
