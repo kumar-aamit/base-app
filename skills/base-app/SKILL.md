@@ -39,8 +39,9 @@ user's team number. Work in exactly that one repo.
 
 ## Starting point
 
-`app/` starts as NetConf Guard, the finished app from `examples/netconf-guard/app/`. It is live
-after the first deploy, so the first push is a quick end-to-end demo. Then either:
+`app/` starts as NetConf Guard with one sample, "Lab switch, basic config"; `examples/netconf-guard/app/`
+is the same app with all four samples. It is live after the first deploy, so the first push is a
+quick end-to-end demo. Then either:
 
 - **Change it:** the user asks for something on NetConf Guard; follow the loop below.
 - **Build a new app** from a brief in `catalog/` or the user's idea: first remove everything in

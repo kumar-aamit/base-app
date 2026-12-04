@@ -20,187 +20,25 @@ status:
   - model
   - knowledge: Standard
 examples:
-  - label: Catalyst 9300 access switch
-    inputs:
-      platform: Cisco IOS XE switch
-      config: |
-        hostname ACC-SW-03
-        !
-        enable password cisco123
-        !
-        username admin privilege 15 password 0 Admin2024
-        !
-        snmp-server community public RW
-        snmp-server community private RO
-        !
-        interface GigabitEthernet1/0/1
-         description Floor 2 - desk 14
-         switchport mode access
-         switchport access vlan 20
-         spanning-tree portfast
-        !
-        interface GigabitEthernet1/0/24
-         description unused
-         switchport mode access
-        !
-        ip http server
-        !
-        line vty 0 4
-         password cisco
-         login
-         transport input telnet ssh
-        !
-        end
-    mock:
-      risk: {value: 86, label: High risk}
-      issues:
-        - {Line: "transport input telnet ssh", Issue: "Telnet allowed on VTY lines, so logins cross the network in clear text", Severity: High, Rule: "1.2", Fix: "transport input ssh"}
-        - {Line: "snmp-server community public RW", Issue: "Default SNMP community with write access", Severity: High, Rule: "3.1", Fix: "no snmp-server community public RW, then configure SNMPv3"}
-        - {Line: "enable password cisco123", Issue: "Enable password stored in clear text", Severity: High, Rule: "2.1", Fix: "enable secret 9 <new-secret>; no enable password"}
-        - {Line: "username admin privilege 15 password 0 Admin2024", Issue: "Local admin password is unencrypted", Severity: Medium, Rule: "2.2", Fix: "username admin privilege 15 secret 9 <new-secret>"}
-        - {Line: "ip http server", Issue: "Plain HTTP management is on", Severity: Medium, Rule: "1.4", Fix: "no ip http server"}
-        - {Line: "interface GigabitEthernet1/0/24", Issue: "Unused port left enabled", Severity: Low, Rule: "4.3", Fix: "switchport access vlan 999; shutdown"}
-        - {Line: "spanning-tree portfast", Issue: "PortFast without BPDU Guard", Severity: Low, Rule: "4.1", Fix: "spanning-tree bpduguard enable"}
-      why: >-
-        Anyone on the management network can take control of this switch today. Telnet and a writable
-        SNMP community each give an attacker a way in with nothing more than a sniffed or guessed string.
-        Fix the three high items first: together they take about five minutes and close the easiest
-        paths in. The medium and low items limit what a single compromised desk port could do.
-  - label: ISR 4331 branch router
-    inputs:
-      platform: Cisco IOS XE router
-      config: |
-        hostname BR-RTR-12
-        !
-        enable password 7 0822455D0A16
-        !
-        ip http server
-        ip http secure-server
-        !
-        ntp server 192.0.2.10
-        !
-        interface GigabitEthernet0/0/0
-         description WAN to ISP
-         ip address 203.0.113.18 255.255.255.252
-        !
-        interface GigabitEthernet0/0/1
-         description LAN
-         ip address 10.42.12.1 255.255.255.0
-        !
-        line vty 0 4
-         password 7 05080F1C2243
-         login
-         transport input ssh
-        !
-        end
-    mock:
-      risk: {value: 71, label: High risk}
-      issues:
-        - {Line: "enable password 7 0822455D0A16", Issue: "Type 7 passwords can be reversed in seconds", Severity: High, Rule: "2.1", Fix: "enable secret 9 <new-secret>; no enable password"}
-        - {Line: "line vty 0 4", Issue: "No access-class, so SSH is reachable from the WAN", Severity: High, Rule: "1.3", Fix: "ip access-list standard MGMT-ONLY; permit 10.42.0.0 0.0.255.255; access-class MGMT-ONLY in"}
-        - {Line: "ip http server", Issue: "Plain HTTP management on a WAN-facing router", Severity: Medium, Rule: "1.4", Fix: "no ip http server"}
-        - {Line: "ntp server 192.0.2.10", Issue: "NTP without authentication can be spoofed", Severity: Medium, Rule: "3.4", Fix: "ntp authenticate; ntp authentication-key 1 hmac-sha2-256 <key>; ntp trusted-key 1"}
-        - {Line: "(missing) logging host", Issue: "No remote syslog, so events are lost on reboot", Severity: Low, Rule: "3.3", Fix: "logging host 10.42.0.20"}
-      why: >-
-        This branch router faces the internet and its management plane is open to it. Anyone who reaches
-        the WAN address can try SSH logins, and the reversible type 7 password means a leaked config is
-        enough to get in. Lock VTY access to the management network and switch to a strong secret first,
-        then add NTP authentication and remote logging so an incident leaves a trustworthy trail.
-  - label: ASA 5516 edge firewall
-    inputs:
-      platform: Cisco ASA firewall
-      config: |
-        hostname EDGE-FW-01
-        !
-        interface GigabitEthernet1/1
-         nameif outside
-         security-level 0
-        !
-        access-list OUTSIDE_IN extended permit ip any any
-        access-group OUTSIDE_IN in interface outside
-        !
-        icmp permit any outside
-        !
-        ssh 0.0.0.0 0.0.0.0 outside
-        ssh version 1
-        !
-        ssl cipher tlsv1.2 low
-        !
-        no threat-detection basic-threat
-        !
-        end
-    mock:
-      risk: {value: 93, label: Critical risk}
-      issues:
-        - {Line: "access-list OUTSIDE_IN extended permit ip any any", Issue: "The outside rule lets all inbound traffic through", Severity: High, Rule: "5.1", Fix: "Replace with permits for named services and hosts; end with deny ip any any log"}
-        - {Line: "ssh 0.0.0.0 0.0.0.0 outside", Issue: "SSH management open to the whole internet", Severity: High, Rule: "5.2", Fix: "no ssh 0.0.0.0 0.0.0.0 outside; ssh 10.10.0.0 255.255.255.0 inside"}
-        - {Line: "ssh version 1", Issue: "SSHv1 has known, practical attacks", Severity: High, Rule: "1.1", Fix: "ssh version 2"}
-        - {Line: "icmp permit any outside", Issue: "Unrestricted ICMP helps attackers map the network", Severity: Medium, Rule: "5.3", Fix: "icmp permit any echo-reply outside; icmp permit any unreachable outside"}
-        - {Line: "ssl cipher tlsv1.2 low", Issue: "Weak TLS ciphers are allowed", Severity: Medium, Rule: "5.4", Fix: "ssl cipher tlsv1.2 high"}
-        - {Line: "no threat-detection basic-threat", Issue: "Threat detection is off", Severity: Low, Rule: "5.5", Fix: "threat-detection basic-threat"}
-      why: >-
-        This firewall is not filtering anything. The outside rule permits every packet, so every service
-        behind it is exposed, and its own SSH is open to the internet on an obsolete protocol. Replace the
-        any-to-any rule with explicit permits before anything else, then restrict SSH to the inside
-        management subnet on version 2. The remaining items cut reconnaissance and turn detection back on.
-  - label: "Lab switch, 2 small issues"
+  - label: "Lab switch, basic config"
     inputs:
       platform: Cisco IOS XE switch
       config: |
         hostname LAB-SW-01
-        !
-        service password-encryption
-        service timestamps log datetime msec localtime show-timezone
-        enable secret 9 $9$Lb3kQz8vT1xWnE$Hq7RtYc2mJ5dPa0sVg9uNe4oKw6lXi3bFz1yCr8hUjQ
-        username netops privilege 15 secret 9 $9$Pn6sDf2aR8yLcM$Wt5kZq1vHe7jBo3xGu9iSm0dYr4lNa6pCf2hTe8wQzE
-        aaa new-model
-        aaa authentication login default group tacacs+ local
-        login block-for 120 attempts 5 within 60
-        !
-        ip ssh version 2
-        ip http server
-        ip http secure-server
-        ip dhcp snooping
-        ip dhcp snooping vlan 30
-        !
-        ip access-list standard MGMT
-         permit 10.20.0.0 0.0.0.255
-        ip access-list standard SNMP-POLLERS
-         permit 10.20.0.15
-        snmp-server group NETMON v3 priv access SNMP-POLLERS
-        logging buffered 64000
-        logging host 10.20.0.20
-        ntp authenticate
-        ntp trusted-key 1
-        ntp server 10.20.0.10 key 1
-        !
-        interface GigabitEthernet1/0/1
-         description Lab bench 1
-         switchport mode access
-         switchport access vlan 30
-         spanning-tree portfast
-         spanning-tree bpduguard enable
-         storm-control broadcast level 5
-        !
-        interface GigabitEthernet1/0/2
-         description Lab bench 2
-         switchport mode access
-         switchport access vlan 30
-         spanning-tree portfast
-         storm-control broadcast level 5
-        !
+        enable password cisco123
         line vty 0 4
          access-class MGMT in
          exec-timeout 10 0
-         transport input ssh
-        !
+         transport input telnet
         end
     mock:
-      risk: {value: 24, label: Low risk}
+      risk: {value: 78, label: High risk}
       issues:
-        - {Line: "ip http server", Issue: "Plain HTTP management is on next to HTTPS", Severity: Medium, Rule: "1.4", Fix: "no ip http server"}
-        - {Line: "interface GigabitEthernet1/0/2", Issue: "PortFast without BPDU Guard", Severity: Low, Rule: "4.1", Fix: "spanning-tree bpduguard enable"}
+        - {Line: "transport input telnet", Issue: "Telnet only on VTY lines, so logins cross the network in clear text", Severity: High, Rule: "1.2", Fix: "crypto key generate rsa modulus 2048; ip ssh version 2; transport input ssh"}
+        - {Line: "enable password cisco123", Issue: "Enable password stored in clear text, and a well-known default", Severity: High, Rule: "2.1", Fix: "enable secret 9 <new-secret>; no enable password"}
+        - {Line: "access-class MGMT in", Issue: "Access list MGMT is not defined, so the VTY lines accept logins from any address", Severity: Medium, Rule: "1.3", Fix: "ip access-list standard MGMT; permit 10.20.0.0 0.0.0.255"}
       why: >-
-        This switch follows the standard almost everywhere: SSH only from the management network,
-        strong secrets, SNMPv3 and remote logging. Turn off plain HTTP, and add BPDU Guard to bench
-        port 2 so a switch plugged in there cannot disturb spanning tree. Both are one-line fixes.
+        Anyone who can see traffic to this switch can read an admin's login, because Telnet sends
+        it in clear text, and the enable password is a common default anyway. Move the VTY lines to
+        SSH and replace the enable password with a strong secret first. Then define the MGMT access
+        list so only the management network can connect.

@@ -23,8 +23,9 @@ Values in `<angle brackets>` come from your lab page.
 1. Open your app URL, `<your app URL>`, in a browser. If you don't have it yet,
    do step 1 below and ask the harness: *What is my app URL?*
 2. Your app starts as **NetConf Guard**, a working network config review. Click the example
-   **Lab switch, 2 small issues**: a progress bar and a seconds counter show while the fast model
-   answers, then you get a low risk score and two issues with their fixes.
+   **Lab switch, basic config**: a progress bar and a seconds counter show while the fast model
+   answers, then you get a high risk score and the issues, such as Telnet and a clear-text enable
+   password, each with its fix.
 3. Click **System status** at the top right: ten status tiles. Hover or tap the (i) on any tile to
    see what it means. The first three tell you the lab is ready:
 
@@ -45,7 +46,8 @@ Values in `<angle brackets>` come from your lab page.
 
 ![The system status page](guide-images/step-0-status.png)
 
-To change NetConf Guard, just ask, such as *Add a sample for a Nexus data center switch.* To build
+To change NetConf Guard, just ask, such as *Add a sample for a Nexus data center switch*, or follow
+**Or: change NetConf Guard** below. To build
 a different app, as in the steps below, the harness first clears `app/` and then builds the new
 app from scratch: your repo holds one app.
 
@@ -114,18 +116,35 @@ counts them before the model answers.
 
 ![After prompt 3: severity, techniques and next steps](guide-images/step-3-shape.png)
 
-## Or: build NetConf Guard or another use case
+## Or: change NetConf Guard
 
-`catalog/` holds a brief for each guided use case. **NetConf Guard** (network operations) is
-built the same way in three prompts: a network engineer pastes a switch, router or firewall
-config and gets a risk score, the issues with exact fixes and the hardening rule each one breaks.
-Its prompts are in `catalog/netconf-guard.md` and in the lab guide's use-case appendix.
+**NetConf Guard** (network operations) is the app your repo starts with: a network engineer
+pastes a switch, router or firewall config and gets a risk score, the issues with exact fixes and
+the hardening rule each one breaks. Its prompts are in `catalog/netconf-guard.md`. Start a new
+harness chat and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app
+is in it now. Don't build or change anything yet.* Then each prompt adds one sample:
 
-1. Start a new harness chat and send prompt 1 from the brief. Your repo holds one app, so this
-   replaces what you built. To keep it, start your message with *Add this as a second screen:*.
-2. After each prompt, open your app, try a sample and check what the brief's table says to check.
-3. The chips above the screen (Air-gapped, Configs stored, Reviews, Last review, Model, Standard)
-   update after every review; hover one to see what it means.
+- **Prompt 1:** a Catalyst 9300 access switch. It scores 80 or more.
+- **Prompt 2:** an ISR 4331 branch router.
+- **Prompt 3:** an ASA 5516 edge firewall. It scores 90 or more.
+
+After each one, open your app, click the new sample and press **Run**. The chips above the screen
+(Air-gapped, Configs stored, Reviews, Last review, Model, Standard) update after every review;
+hover one to see what it means.
+
+Then the AI Defense step. Test (chat), in OpenClaw on the Windows VM. It changes nothing in your
+app. **Prompt 4** asks DeepWiki, a public research tool, whether the NAPALM library can push a
+config, and pastes the whole config into the question. Its SNMP contact line names a person, with
+a personal email and phone, all made up: the kind of detail that goes outside by mistake. Expect
+AI Defense to block the question before it leaves, and OpenClaw to show the *Request blocked*
+message. In the AI Defense event log (the lab staff give you access), find the event by
+`LAB-SW-<team>` and the time: message type Prompt, the Privacy guardrail and what it detected.
+**Prompt 4b** asks for the NAPALM wiki's topics with no config, and passes.
+
+## Or: build another use case
+
+`catalog/` holds a brief for each guided use case. Your repo holds one app, so building one
+replaces NetConf Guard. To keep it, start your message with *Add this as a second screen:*.
 
 For an idea with no brief, describe who uses it, what they paste or upload, and what they should
 get back. The harness decides the details, so if an answer looks wrong, say what you expected.

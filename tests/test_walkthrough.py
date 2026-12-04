@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from baseapp import check
 
@@ -25,8 +26,17 @@ def prompts(path: str) -> list[str]:
     return re.findall(r"```text\n(.*?)```", (ROOT / path).read_text(), re.S)
 
 
-def test_netconf_brief_has_three_prompts():
-    assert len(prompts("catalog/netconf-guard.md")) == 3
+def sample_labels(app: str) -> list[str]:
+    screen = yaml.safe_load((ROOT / app / "screens" / "review.yaml").read_text())
+    return [e["label"] for e in screen["examples"]]
+
+
+def test_netconf_prompts_each_add_one_finished_sample_the_starter_lacks():
+    starter, finished = sample_labels("app"), sample_labels("examples/netconf-guard/app")
+    assert starter == ["Lab switch, basic config"] and set(starter) < set(finished)
+    added = [label for label in finished if label not in starter]
+    brief = prompts("catalog/netconf-guard.md")
+    assert [[label for label in added if label in p] for p in brief[1:4]] == [[a] for a in added]
 
 
 def test_trade_ticket_build_prompts_each_name_an_existing_step_file():
