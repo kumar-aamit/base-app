@@ -18,8 +18,10 @@ other step files. End with `make check` passing, a push, `make wait` and `make s
   review", an invented date.
 - Rewrite the two examples from the fetched prices so they keep their intent: the fat finger's
   limit is the last price plus 25 percent; the over-limit ticket's limit is within 0.5 percent of
-  the last price, with a quantity that makes the order about 3 times the client's maximum. Limit
-  prices have two decimals and quantities at most two, such as 0.5.
+  the last price, with a quantity that makes the order about 3 times the client's maximum. Change
+  only the Quantity and Limit price lines and keep every line `Label: value`. Limit prices have two
+  decimal places; quantities have at most two decimal places and can be above 1, such as 0.5 or
+  51.34.
 - `hooks.py` `prepare(ctx)` returns `ticket_checks`, worked out with the standard library only:
   the fields parsed from the ticket and any that are missing (the date of birth, national ID and
   IBAN only as present or missing, never their values); the client from the `client` input, or
@@ -28,16 +30,25 @@ other step files. End with `make check` passing, a push, `make wait` and `make s
   order value in US dollars (quantity times the limit price, or the last price for a market order)
   against the client's maximum, as a multiple; and whether the instrument is restricted or not
   allowed for the client.
-- The prompt keeps the ticket, the client, the `Assessment:` part and the identity rule, and adds
-  `{{ ticket_checks }}` before `Assessment:`, saying these numbers are exact; use them as they are,
-  with the snapshot time. The assessment quotes the limit price, the reference price, the percent
-  between them and the order value against the client's maximum.
-- Both mocks updated with the real numbers.
+- `prepare(ctx)` also returns `desk_verdict` and `desk_reasons`, worked out in code from these desk
+  rules, the strictest one winning (reject, then hold, then release): the limit price more than 10
+  percent from the reference price, reject; 2 to 10 percent, hold; an order value over the
+  client's maximum, hold; a restricted instrument, reject; an instrument not on the client's
+  allowed list, hold; otherwise release. `desk_reasons` is one short line per rule that fired,
+  with its numbers, such as `limit 25.0% above the reference price 46828.60`. The model never
+  decides the verdict: the small fast model gets it wrong.
+- The prompt keeps the ticket, the client and the identity rule, and adds `{{ ticket_checks }}`,
+  saying these numbers are exact. Then `The desk rules give: {{ desk_verdict }}` and
+  `{{ desk_reasons }}`, and `Assessment:` start with the word {{ desk_verdict }}, then two or three
+  sentences that explain the reasons with the limit price, the reference price, the percent
+  between them, the order value against the client's maximum and the snapshot time.
+- Both mocks updated with the real numbers: the fat finger starts with reject, the over-limit
+  ticket with hold.
 
 ## Not in this step
 `data/instruments.csv`, the precision check, `knowledge/`, the score, table and checklist, the
 third example. Do not call `get_instrument` or DeepWiki.
 
 ## Check after the push
-The verdicts quote exact prices, percentages and order values, with the time the prices were
-fetched.
+The fat finger's Verdict starts with reject and the over-limit ticket's with hold. Both quote exact
+prices, percentages and order values, with the time the prices were fetched.

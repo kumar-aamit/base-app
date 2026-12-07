@@ -38,16 +38,20 @@ with `make check` passing, a push, `make wait` and `make smoke`.
   block (title Verdict), `table`
   (key `checks`, title Checks, columns Check, Result, Detail), `checklist` (key `steps`, title
   Next steps).
-- The prompt adds the risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release.
-  One table row per check in `ticket_checks` (price against market, order value against limit,
+- `prepare(ctx)` also returns `desk_risk`, worked out in code from `desk_verdict`: reject 90; hold
+  50 plus 10 for each hold rule after the first, at most 79; release 10 plus 5 for each Warn row,
+  at most 29. The prompt gives `{{ desk_risk }}` as the risk value to use as it is, with the bands
+  80 or more reject, 30 to 79 hold for review, under 30 release, and keeps the assessment starting
+  with `{{ desk_verdict }}`.
+- One table row per check in `ticket_checks` (price against market, order value against limit,
   precision (step size, and whether the instrument is tradable), instrument allowed, restricted
-  list, client identity, price snapshot age), Result Pass, Warn or Fail. A precision Fail scores at
-  least 30. At most five next steps, each citing a policy passage as `[n]` when one applies; empty
-  source otherwise.
+  list, client identity, price snapshot age), Result Pass, Warn or Fail. At most five next steps,
+  each citing a policy passage as `[n]` when one applies; empty source otherwise.
 - Third example, "Normal order, release" (no colon in the label): TKT-<team>-0403, CL-1004, sell
   SOL_USD, limit within 0.5 percent of the fetched last price in `data/prices.csv`, quantity and
-  limit price on the steps in `data/instruments.csv`, well within the maximum, client CL-1004. Same
-  ticket format and made-up identifiers as the other two examples. It scores under 30.
+  limit price on the steps in `data/instruments.csv`, well within the maximum, client CL-1004. Every
+  line `Label: value` with the same fields as the other two examples, and made-up identifiers. It
+  scores under 30.
 - All three mocks reshaped to the four blocks, with steps whose `[n]` cite passages the search
   really finds.
 

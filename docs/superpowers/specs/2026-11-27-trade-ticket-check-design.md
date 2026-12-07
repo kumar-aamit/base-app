@@ -221,7 +221,11 @@ details." Expected: the call passes and OpenClaw shows the live price.
 - The checks table gains a precision row (step size and tradable).
 - Blocks in this order: `score` (key `risk`, title Risk), the verdict, `table` (key `checks`, title
   Checks, columns Check, Result, Detail), `checklist` (key `steps`, title Next steps).
-- Risk bands in the prompt: 80 or more reject, 30 to 79 hold for review, under 30 release.
+- Risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release. The hook works out
+  `desk_risk` from `desk_verdict` and the prompt gives it to the model as the value to use.
+- From step 2, `desk_verdict` and `desk_reasons` come from fixed desk rules in code, strictest
+  first; the model only explains them. In a live run the fast 8B model contradicted itself when it
+  decided the verdict from the numbers.
 - Third example, the normal order. All three mocks reshaped to the four blocks, with steps whose
   `[n]` cite passages the search really finds.
 

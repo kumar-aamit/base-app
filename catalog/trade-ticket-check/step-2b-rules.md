@@ -40,8 +40,9 @@ from the other step files. End with `make check` passing, a push, `make wait` an
   is a whole multiple of qty_tick_size and the limit price a whole multiple of price_tick_size
   (compare with `decimal.Decimal` from the text, not floats; a market order has no limit price to
   check), whether the instrument is tradable, the step sizes, and the rules' fetched_at.
-- The prompt says a quantity or limit price off the step size is at least a hold, and an
-  instrument that is not tradable is a reject; quote the step size in the verdict.
+- `desk_verdict` and `desk_reasons` gain two rules in code: a quantity or limit price off the step
+  size, hold; an instrument that is not tradable, reject. The strictest rule still wins. The
+  prompt asks the assessment to quote the step sizes.
 - If an example's quantity or limit price does not fit its instrument's steps, move it onto the
   nearest step so its verdict does not change. Both mocks mention that the precision check passes.
 

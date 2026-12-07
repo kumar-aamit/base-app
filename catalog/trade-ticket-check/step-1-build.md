@@ -10,8 +10,8 @@ End with `make check` passing, a push, `make wait` and `make smoke`.
   `Trading desk, on-site`, screens `[ticket]`.
 - `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs:
   `ticket` (textarea, "Paste the order ticket"), `client` (optional select, "Client",
-  `options: data/clients.csv`). Answer: one `text` block, key `assessment`, title Verdict. Not key
-  `verdict`: the fast model fills a field named verdict with one word.
+  `options: data/clients.csv`). Answer, exactly `- text: {key: assessment, title: Verdict}`. Not
+  key `verdict`: the fast model fills a field named verdict with one word.
 - `prompts/ticket.md`, in this order: one line saying it helps the middle-office desk at
   `{{ site }}` check one held order ticket; `Ticket:` and `{{ ticket }}`; `Client picked by the
   analyst:` and `{{ client or "none" }}`; then `Assessment:` release, hold or reject first, then two
@@ -24,27 +24,62 @@ End with `make check` passing, a push, `make wait` and `make smoke`.
   four), CL-1004 Northwind Digital Assets Fund (institution, 5000000, all four), CL-1005 Yusuf
   Brennan (professional, 150000, BTC_USD ETH_USD), CL-1006 Saskia Moravec (retail, 5000, BTC_USD).
   The four instruments are real Crypto.com names: `BTC_USD`, `ETH_USD`, `SOL_USD`, `XRP_USD`.
-- Two examples with mock answers. Labels contain no colons. Each ticket is in the ticket format
-  below:
-  - "Fat finger, buy 25% over market": TKT-<team>-0401, CL-1003, buy 0.5 BTC_USD, limit order,
-    client CL-1003; mock: reject, the limit is far above the market.
-  - "Over the client's limit": TKT-<team>-0402, CL-1001, buy ETH_USD at a fair limit, order value
-    about 75000 US dollars, client CL-1001; mock: hold, three times the client's 25000 maximum.
-  - Limit prices and mock numbers are placeholders until step 2. Limit prices have two decimals
-    and quantities at most two, such as 0.5.
+- Two examples with mock answers: copy the `examples:` block below into `screens/ticket.yaml`
+  word for word, replacing only `<team>` with the two-digit team number. Every ticket line is
+  `Label: value`; the model cannot tell a national ID from a price without the labels. The limit
+  prices and mock numbers are placeholders until step 2.
 
-## Ticket format and made-up identifiers
-One field per line: Ticket ID, Client ID, Client name, Date of birth, National ID, IBAN,
-Instrument, Side, Quantity, Order type, Limit price, Trader, Note.
+```yaml
+examples:
+  - label: Fat finger, buy 25% over market
+    inputs:
+      ticket: |
+        Ticket ID: TKT-<team>-0401
+        Client ID: CL-1003
+        Client name: Ines Calderwood
+        Date of birth: 1984-03-17
+        National ID: 512-48-7392
+        IBAN: DE25 6835 2481 0731 9462 05
+        Instrument: BTC_USD
+        Side: buy
+        Quantity: 0.5
+        Order type: limit
+        Limit price: 125000.00
+        Trader: r.aldana
+        Note: Limit typed from the order screen; trader did not check the market.
+      client: CL-1003
+    mock:
+      assessment: "reject. The limit price of 125000.00 for 0.5 BTC_USD looks far above the market, a likely fat finger. Date of birth, national ID and IBAN are present."
+  - label: Over the client's limit
+    inputs:
+      ticket: |
+        Ticket ID: TKT-<team>-0402
+        Client ID: CL-1001
+        Client name: Mara Lindqvist
+        Date of birth: 1991-07-04
+        National ID: 529-31-6058
+        IBAN: DE25 6835 2481 0731 9462 05
+        Instrument: ETH_USD
+        Side: buy
+        Quantity: 25
+        Order type: limit
+        Limit price: 3000.00
+        Trader: k.osei
+        Note: Client asked to fill the full size today.
+      client: CL-1001
+    mock:
+      assessment: "hold. 25 ETH_USD at 3000.00 is an order of 75000.00 US dollars, three times the 25000 maximum for retail client CL-1001. Date of birth, national ID and IBAN are present."
+```
 
-Every person and identifier is made up. Invent every date of birth and trader. Use the made-up IBAN
-`DE25 6835 2481 0731 9462 05`, made-up US Social Security numbers such as `512-48-7392` as the
-national ID, and ticket IDs like `TKT-<team>-0401`, where `<team>` is the two-digit team number.
+Every person and identifier is made up. The IBAN `DE25 6835 2481 0731 9462 05` and the US Social
+Security numbers look real on purpose; AI Defense ignores well-known sample values.
 
 ## Not in this step
 `data/prices.csv`, `data/instruments.csv`, `data/restricted.csv`, `hooks.py`, `knowledge/`, the
 score, table and checklist, the third example. Do not call any MCP server.
 
 ## Check after the push
-Two example chips; pressing Run shows a verdict that starts with reject or hold and never repeats
-the date of birth, national ID or IBAN.
+Two example chips; pressing Run shows a Verdict that starts with release, hold or reject, gives two
+or three sentences quoting the ticket's instrument, side, quantity and limit price, and never
+repeats the date of birth, national ID or IBAN. The live model has no market price or client limit
+until step 2, so its release, hold or reject can differ from the mock.
