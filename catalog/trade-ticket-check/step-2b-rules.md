@@ -54,7 +54,7 @@ fails if you do.
   nearest step so its verdict does not change. Both mocks mention that the precision check passes.
 
 ## Not in this step
-`knowledge/`, the score, table and checklist, the third example. Call DeepWiki only once, for the
+`knowledge/`, the score and checklist, the third example. Call DeepWiki only once, for the
 one question above.
 
 ## Check after the push

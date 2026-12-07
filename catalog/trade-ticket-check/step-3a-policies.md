@@ -130,7 +130,7 @@ follow the same shape with their own values):
 `prepare(ctx)` keeps returning `desk_risk` and `desk_risk_label` under their own names.
 
 ## Not in this step
-The checks table, `check_rows` and the next steps: those are step 3b. Call DeepWiki only once,
+The next steps: those are step 3b. Call DeepWiki only once,
 for the one question above.
 
 ## Check after the push

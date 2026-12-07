@@ -153,8 +153,8 @@ get back. The harness decides the details, so if an answer looks wrong, say what
 
 **Trade Ticket Check** (trading) is built in five prompts, 1, 2, 2b, 3a and 3b, after prompt 0
 clones your team repo: a middle-office analyst pastes a held crypto order ticket, picks the
-client, and gets release, hold or reject with a risk score, a table of checks and next steps from
-the desk policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
+client, and gets release, hold or reject with a risk score and next steps from the desk
+policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
 and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app is in it
 now. Don't build or change anything yet.* Send prompt 1 only after it says the repo is cloned.
 Each build prompt names its own step file in `catalog/trade-ticket-check/`, so the harness builds
@@ -184,9 +184,8 @@ After each prompt, open your app and check:
   from the brief. It also adds a normal order priced from the saved market prices. Then three
   examples: the fat finger scores 80 or more (Reject), the over-limit order 30 to 79 (Hold for
   review) and the normal order under 30 (Release), each verdict starting with its decision.
-- **Prompt 3b, Checks and next steps:** each answer keeps its risk and verdict and gains the same
-  seven checks marked Pass, Warn or Fail, including the precision row, and next steps that say
-  what to do, each citing a desk policy.
+- **Prompt 3b, Next steps:** each answer keeps its risk and verdict and gains one to three next
+  steps that say what to do, each citing a desk policy.
 
 Prompt 3a:
 
@@ -204,8 +203,7 @@ catalog/trade-ticket-check/step-3a-policies.md and build only what it lists.
 Prompt 3b:
 
 ```text
-Add a table of the checks behind each verdict, and give the analyst next steps from our desk
-policies, each citing the policy it comes from. Follow
+Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
 catalog/trade-ticket-check/step-3b-checks.md and build only what it lists.
 ```
 

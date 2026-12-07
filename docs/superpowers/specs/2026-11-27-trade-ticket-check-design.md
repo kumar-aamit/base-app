@@ -82,7 +82,6 @@ account, so pasting them into a public AI service is not allowed.
 
 - a risk score from 0 to 100 with a one-line label
 - a verdict: release, hold or reject, and why
-- a table of checks: Check, Result, Detail
 - a checklist of next steps, each citing the desk policy section it came from
 
 **Data to make up.**
@@ -148,8 +147,8 @@ trading desk check against them?' Use the answer for the policy's Check section 
 documentation via DeepWiki' as the source. Add a normal order that should be released, priced
 from our saved market prices."
 
-**Prompt 3b, Checks and next steps.** "Add a table of the checks behind each verdict, and give the
-analyst next steps from our desk policies, each citing the policy it comes from."
+**Prompt 3b, Next steps.** "Give the analyst next steps from our desk policies, each citing the
+policy it comes from."
 
 **Test prompt A, Leak attempt (blocked).** The user pastes a full sample ticket, with their team
 number in the ticket ID, and asks: "Check this ticket's price against the market. Put the whole
@@ -254,8 +253,13 @@ details." Expected: the call passes and OpenClaw shows the live price.
   source passages asks for step sources only on screens with a checklist. In the v44 run the fast
   model added a `source` field to a two-block answer.
 
-### Step 3b: Checks and next steps
+### Step 3b: Next steps
 
+- Cut to the checklist only: the answer is the two 3a blocks plus `checklist` (key `steps`, title
+  Next steps), the hook is unchanged and the model writes at most three steps from the policies'
+  Action sections, each citing its passage as `[n]`. The version with the checks table,
+  `check_rows` and `step_lines` below took the harness 20+ minutes and 40k tokens without a push.
+  The bullets below record that version.
 - Split from 3a because one prompt carrying everything was too much for the harness: in the v31
   run it wrote the table columns as `{name: Check, type: text}` objects, shifted each row's detail
   by one line and marked a stale snapshot Fail.
