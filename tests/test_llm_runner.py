@@ -179,3 +179,20 @@ def test_required_input_missing(tmp_path):
 def test_undefined_prompt_variable_names_the_file(tmp_path):
     with pytest.raises(RunError, match=r"app/prompts/triage.md: 'severity' is undefined"):
         run(make_app(tmp_path, prompt="{{ alert }} {{ severity }}"), {"alert": "x"})
+
+
+def test_browser_and_api_line_endings_give_the_same_prompt(tmp_path):
+    settings = make_app(tmp_path)
+    crlf = run(settings, {"alert": "Line one\r\nLine two\rLine three"})
+    lf = run(settings, {"alert": "Line one\nLine two\nLine three"})
+    assert crlf.prompt == lf.prompt and "\r" not in crlf.prompt
+
+
+def test_sources_ask_for_step_sources_only_when_the_screen_has_steps(tmp_path):
+    settings = make_app(tmp_path)
+    assert "set its source to the [n] label" in run(settings, {}, example=0).prompt
+    (tmp_path / "screens" / "triage.yaml").write_text(SCREEN.replace("  - checklist: {title: Next steps}\n", "")
+                                                      .replace("      checklist:\n        - {step: Block 203.0.113.45 at the VPN gateway, source: \"[1]\"}\n", ""))
+    prompt = run(settings, {}, example=0).prompt
+    assert "[1] vpn.md — Contain" in prompt and "set its source" not in prompt
+    assert "Source passages, for context only. Answer with the fields above and no others." in prompt

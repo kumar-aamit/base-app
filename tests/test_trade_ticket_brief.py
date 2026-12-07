@@ -136,3 +136,24 @@ def test_step_3_briefs_build_an_app_that_passes_make_check(tmp_path, capsys, pat
     out = capsys.readouterr().out
     assert code == 0, out
     assert 'ok    ticket: example "Normal order, release" runs and renders' in out
+
+
+def test_step_1_tickets_are_labelled_lines_with_no_note():
+    examples = yaml.safe_load(blocks(BRIEFS / "step-1-build.md", "yaml")[0])["examples"]
+    lines = [line for e in examples for line in e["inputs"]["ticket"].splitlines()]
+    assert all(re.fullmatch(r"[A-Z][A-Za-z ]+: \S.*", line) for line in lines)
+    assert not [line for line in lines if line.startswith("Note:")]
+    assert "delete the `Note:` line" in STEP_3A.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path", [STEP_3A, STEP_3B])
+def test_step_3_briefs_say_mocks_cannot_fix_a_live_failure(path):
+    text = " ".join(path.read_text(encoding="utf-8").split())
+    assert "the mocks cannot fix it" in text and "after two tries, stop and report the exact error" in text
+    assert "Never report success while a check fails." in text
+
+
+def test_hold_risk_counts_the_desk_reasons_lines():
+    text = " ".join(STEP_3A.read_text(encoding="utf-8").split())
+    assert "hold 50 plus 10 for each `desk_reasons` line after the first, at most 79" in text
+    assert "one hold reason is 50, two are 60" in text

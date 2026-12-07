@@ -95,8 +95,12 @@ def _render(rt: Runtime, screen: ScreenSpec, variables: dict) -> str:
         raise RunError(f"app/prompts/{screen.name}.md line {getattr(exc, 'lineno', '?')}: {exc}") from None
 
 
-def _sources_block(sources: list[Passage]) -> str:
-    lines = ["", "", "Source passages. When a step comes from one, set its source to the [n] label."]
+def _sources_block(screen: ScreenSpec, sources: list[Passage]) -> str:
+    if any(b.kind == "checklist" for b in screen.answer):
+        intro = "Source passages. When a step comes from one, set its source to the [n] label."
+    else:
+        intro = "Source passages, for context only. Answer with the fields above and no others."
+    lines = ["", "", intro]
     for i, p in enumerate(sources, 1):
         title = f"{p.source} — {p.heading}" if p.heading else p.source
         lines.append(f"[{i}] {title}\n{p.text}")
@@ -108,6 +112,8 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
     start = time.perf_counter()
     values = _example_inputs(rt, screen, example)
     values.update({k: v for k, v in inputs.items() if v not in (None, "")})
+    values = {k: v.replace("\r\n", "\n").replace("\r", "\n") if isinstance(v, str) else v
+              for k, v in values.items()}
     for spec in screen.inputs:
         if not spec.optional and spec.type != "toggle" and not str(values.get(spec.name, "")).strip():
             raise RunError(f"{spec.label} is required")
@@ -127,7 +133,7 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
     query = " ".join(str(v)[:1000] for v in variables.values() if isinstance(v, str))
     sources = rt.indexes[screen.name].search(query, k=4) if screen.knowledge else []
     variables.update(site=ctx.site, app_name=rt.spec.name)
-    prompt = _render(rt, screen, variables) + (_sources_block(sources) if sources else "")
+    prompt = _render(rt, screen, variables) + (_sources_block(screen, sources) if sources else "")
 
     endpoint = rt.settings.smart if screen.model == "smart" else rt.settings.fast
     if rt.settings.mock:
