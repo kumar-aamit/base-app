@@ -1,3 +1,4 @@
+import subprocess
 import urllib.error
 
 import pytest
@@ -146,8 +147,112 @@ def test_tolerates_unreachable_while_rolling_out():
 
 
 def test_times_out_with_what_it_saw():
-    with pytest.raises(TimeoutError, match="still reports old after"):
-        wait_for_commit("http://a", "new", timeout=0.01, interval=0, fetch=lambda u: {"commit": "old"})
+    with pytest.raises(TimeoutError, match=r"^make wait: live commit bbbbbbb is not HEAD aaaaaaa after 0 s$"):
+        wait_for_commit("http://a", SHA, timeout=0.01, interval=0, fetch=lambda u: {"commit": "b" * 40})
+
+
+def test_short_commit_from_the_app_counts_as_head():
+    assert wait_for_commit("http://a", SHA, interval=0, fetch=lambda u: {"commit": SHA[:7], "version": "3"})[1] == "3"
+    with pytest.raises(TimeoutError):
+        wait_for_commit("http://a", SHA, timeout=0, interval=0, fetch=lambda u: {"commit": "aaa"})
+
+
+def test_run_success_with_the_old_commit_still_live_fails(capsys):
+    code, out = main(capsys, [None, "waiting", "running", "success"], url_var="https://x.example.com",
+                     probe=lambda u: {"commit": "b" * 40, "version": "11"})
+    assert code == 1, out
+    assert "make wait: live commit bbbbbbb is not HEAD aaaaaaa after 75 s" in out
+    assert "live in" not in out and "v11" not in out
+
+
+def test_run_success_waits_for_the_new_commit_to_go_live(capsys):
+    seen = iter([{"commit": "b" * 40}, {"commit": "b" * 40}, {"commit": SHA}])
+    code, out = main(capsys, [None, "waiting", "running", "success"], url_var="https://x.example.com",
+                     probe=lambda u: next(seen))
+    assert code == 0, out
+    assert "v12 live in 17 s at https://x.example.com" in out
+
+
+def test_without_gitea_the_old_commit_times_out(capsys):
+    clock = Clock()
+    code = wait.main(env={"APP_URL": "https://x.example.com"}, remote="", commit=SHA,
+                     probe=lambda u: {"commit": "b" * 40, "version": "8"}, clock=clock, sleep=clock.sleep)
+    out = capsys.readouterr()
+    assert code == 1 and "make wait: live commit bbbbbbb is not HEAD aaaaaaa after 300 s" in out.err
+    assert "live in" not in out.out
+
+
+def test_without_gitea_an_unreachable_app_is_not_live(capsys):
+    def probe(u):
+        raise OSError("no route to host")
+    clock = Clock()
+    code = wait.main(env={"APP_URL": "https://x.example.com"}, remote="", commit=SHA, probe=probe,
+                     clock=clock, sleep=clock.sleep)
+    assert code == 1
+    assert "did not answer for 300 s, so HEAD aaaaaaa is not confirmed live" in capsys.readouterr().err
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args], cwd=cwd,
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+@pytest.fixture
+def clone(tmp_path):
+    """A clone of a bare repo with one pushed commit that has app/app.yaml."""
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", "remote.git")
+    git(tmp_path, "clone", "-q", "remote.git", "work")
+    work = tmp_path / "work"
+    (work / "app").mkdir()
+    (work / "app" / "app.yaml").write_text("name: Demo\n")
+    git(work, "add", "app")
+    git(work, "commit", "-q", "-m", "first")
+    git(work, "push", "-q", "origin", "HEAD:main")
+    git(work, "branch", "-q", "--set-upstream-to", "origin/main")
+    return work
+
+
+def laptop_main(work, probe):
+    return wait.main(env={"APP_URL": "https://x.example.com"}, remote="", cwd=str(work), probe=probe)
+
+
+def test_dirty_app_fails_before_waiting(clone, capsys):
+    (clone / "app" / "app.yaml").write_text("name: Changed\n")
+    assert laptop_main(clone, probe=lambda u: pytest.fail("polled the app")) == 1
+    assert capsys.readouterr().err.strip() == "make wait: app/ has uncommitted changes; commit and push them first"
+
+
+def test_untracked_file_in_app_fails_before_waiting(clone, capsys):
+    (clone / "app" / "hooks.py").write_text("")
+    assert laptop_main(clone, probe=lambda u: pytest.fail("polled the app")) == 1
+    assert "app/ has uncommitted changes" in capsys.readouterr().err
+
+
+def test_unpushed_head_fails_before_waiting(clone, capsys):
+    (clone / "app" / "app.yaml").write_text("name: Changed\n")
+    git(clone, "commit", "-q", "-am", "second")
+    short = git(clone, "rev-parse", "--short=7", "HEAD")
+    assert laptop_main(clone, probe=lambda u: pytest.fail("polled the app")) == 1
+    assert capsys.readouterr().err.strip() == f"make wait: HEAD {short} is not pushed; run git push first"
+
+
+def test_branch_without_upstream_that_is_not_on_the_remote_fails(clone, capsys):
+    git(clone, "checkout", "-q", "-b", "local-only")
+    git(clone, "commit", "-q", "--allow-empty", "-m", "local")
+    assert laptop_main(clone, probe=lambda u: pytest.fail("polled the app")) == 1
+    assert "is not pushed; run git push first" in capsys.readouterr().err
+
+
+def test_outside_a_git_repo_it_says_so(tmp_path, capsys):
+    assert laptop_main(tmp_path, probe=lambda u: pytest.fail("polled the app")) == 1
+    assert capsys.readouterr().err.startswith("make wait: cannot read HEAD: ")
+
+
+def test_pushed_head_that_is_live_succeeds_with_the_usual_line(clone, capsys):
+    head = git(clone, "rev-parse", "HEAD")
+    (clone / "notes.txt").write_text("outside app/ does not block the wait\n")
+    assert laptop_main(clone, probe=lambda u: {"commit": head, "version": "9"}) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "v9 live in 0 s at https://x.example.com"
 
 
 def test_wait_error_is_raised_for_a_refused_token():

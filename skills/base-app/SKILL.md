@@ -65,6 +65,8 @@ quick end-to-end demo. Then either:
 5. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
    `make wait` waits for the Gitea Actions build and deploy of your commit (up to 10 minutes) and
    prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
+   `live` means the app serves your HEAD commit. A `make wait:` line means it is not: commit and push
+   `app/` (`uncommitted changes`, `not pushed`), or the deploy did not land (`live commit ... is not HEAD`).
    `make smoke` runs the first example of each screen, or prints `skipped:` when this machine
    cannot reach the app.
 6. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
