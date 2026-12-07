@@ -97,7 +97,9 @@ account, so pasting them into a public AI service is not allowed.
   restricted instruments and client identity. The order-limits Check section summarises the CCXT
   documentation, asked through DeepWiki in step 3a.
 - Tickets in a fixed text format, one field per line: ticket ID, client ID, client name, date of
-  birth, national ID, IBAN, instrument, side, quantity, order type, limit price, trader, note.
+  birth, national ID, IBAN, instrument, side, quantity, order type, limit price, trader. No note
+  line: the checks never use it, and in the v44 run the over-limit ticket with its note broke the
+  fast model's JSON on every API run.
 
 Identifiers must look real enough for the Privacy guardrail to detect, but be invented: invented
 names, the made-up IBAN `DE25 6835 2481 0731 9462 05` (valid ISO 13616 check digits, not a
@@ -241,7 +243,16 @@ details." Expected: the call passes and OpenClaw shows the live price.
   from `data/` and takes the limit price and the mock's numbers from them. In two live runs it
   invented the price (152.35 and 24.03 against a last of 61.12), so the normal order was rejected.
 - The answer check after the push reads all three answers from the live app; the harness fixes a
-  failing check before it reports.
+  failing check before it reports. In the v44 run the over-limit answer failed as "did not return
+  JSON" on every API and smoke run but worked in the browser, and the harness pushed 11 mock edits
+  that could not change it, then reported success. So the brief says the mocks cannot fix a live
+  failure, to change the ticket, prompt or hook, and to stop and report after two tries.
+- Hold risk is 50 plus 10 for each `desk_reasons` line after the first. In the v44 run the hook
+  counted the checks again, not the reasons, and gave 60 for an order with one hold reason.
+- Platform: inputs are normalised to LF line endings before the prompt is rendered (the browser
+  sent CRLF and the API LF, and the same ticket gave different answers), and the line before the
+  source passages asks for step sources only on screens with a checklist. In the v44 run the fast
+  model added a `source` field to a two-block answer.
 
 ### Step 3b: Checks and next steps
 

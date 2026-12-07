@@ -54,10 +54,12 @@ answer:
   - text: {key: assessment, title: Verdict}
 ```
 
-- `prepare(ctx)` also returns `desk_risk`, worked out in code from `desk_verdict`: reject 90; hold
-  50 plus 10 for each hold rule after the first, at most 79; release 10. It also returns
-  `desk_risk_label` from the same verdict: reject `Reject`, hold `Hold for review`, release
-  `Release`.
+- `prepare(ctx)` also returns `desk_risk`, worked out in code from `desk_verdict` and
+  `desk_reasons`: reject 90; release 10; hold 50 plus 10 for each `desk_reasons` line after the
+  first, at most 79. Count the lines of `desk_reasons` itself, never the checks again, so a rule
+  counts once and the risk always matches the reasons the prompt shows: one hold reason is 50, two
+  are 60. It also returns `desk_risk_label` from the same verdict: reject `Reject`, hold `Hold for
+  review`, release `Release`.
 - `prompts/ticket.md` is replaced with exactly the text below. Copy it as it is; it keeps
   `site`, `ticket`, `client`, `ticket_checks`, `desk_verdict` and `desk_reasons` from steps 1, 2
   and 2b and adds `desk_risk` and `desk_risk_label`, the names `prepare(ctx)` returns. Do not add a
@@ -90,6 +92,11 @@ Assessment: start with the word {{ desk_verdict }}, then at most two sentences w
 numbers, copied exactly as written in the checks above.
 ```
 
+## The example tickets
+- In the two tickets already in `screens/ticket.yaml` (the fat finger and the over-limit order),
+  delete the `Note:` line and change nothing else in them. Every ticket line is `Label: value` with
+  no free text: in a live run the fast model's answer to the over-limit ticket broke on its note.
+
 ## The normal order
 - A third example, "Normal order, release" (no colon in the label): TKT-<team>-0403, client
   CL-1004, sell SOL_USD, a limit order. Its numbers come from the files, never from memory.
@@ -102,8 +109,8 @@ python3 -c "import csv; p = {r['instrument']: r for r in csv.DictReader(open('ap
 - Set the limit price to that last price rounded to the price step, or at most 0.5 percent above
   it, still on the step. Pick a quantity on the quantity step, such as 25, so the order value
   (quantity times limit price) stays well under CL-1004's maximum in `data/clients.csv`.
-- Every line `Label: value` with the same fields as the other two examples, and made-up
-  identifiers. The client name is CL-1004's name in `data/clients.csv`.
+- Every line `Label: value` with the same fields as the other two examples, no `Note:` line, and
+  made-up identifiers. The client name is CL-1004's name in `data/clients.csv`.
 - Its mock uses the same printed numbers: the reference price is the printed last price, the
   percent is worked out from it, and the order value is the quantity times the limit price.
 
@@ -138,6 +145,11 @@ read each answer: post `{"example": 0}`, `{"example": 1}` and `{"example": 2}` t
 - The normal order: risk under 30, label Release, the assessment starts with release.
 
 If any of these fails, fix it (the prompt against the text above, the hook or the example's
-numbers against the command's output), push again and repeat. Never report success while a check
-fails; if you cannot fix it, report exactly which check fails and what the answer said. The final
-reply says what DeepWiki answered and gives the version and app URL as `make wait` printed them.
+numbers against the command's output), push again and repeat.
+
+When `make check` passes but a live answer fails (an error from the API or from `SMOKE_ALL=1 make
+smoke`, such as "did not return JSON"), the mocks cannot fix it: `make check` reads the mocks, the
+live app never does. Change the ticket text, the prompt or the hook instead. If it still fails
+after two tries, stop and report the exact error, the example and what you changed. Never report
+success while a check fails. The final reply says what DeepWiki answered and gives the version and
+app URL as `make wait` printed them.

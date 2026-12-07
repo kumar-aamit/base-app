@@ -50,7 +50,7 @@ answer:
   never Fail. Such as
   `Price against market | Fail | Limit price: 58139.75, 25.00% above the reference price 46511.80`.
 - `desk_risk` for a release becomes 10 plus 5 for each Warn row, at most 29. Reject and hold stay
-  as in step 3a.
+  as in step 3a: hold is 50 plus 10 for each `desk_reasons` line after the first.
 - `prompts/ticket.md` is replaced with exactly the text below. Copy it as it is; it keeps
   everything from step 3a and adds `check_rows`. Do not add a `{{ knowledge }}` line or a knowledge
   input: the app adds the policy passages after the prompt by itself, numbered `[1]`, `[2]` and so
@@ -139,6 +139,11 @@ read each answer: post `{"example": 0}`, `{"example": 1}` and `{"example": 2}` t
   or a file name.
 
 If any of these fails, fix it (the prompt against the text above, the hook or the mocks), push
-again and repeat. Never report success while a check fails; if you cannot fix it, report exactly
-which check fails and what the answer said. The final reply gives the version and app URL as
-`make wait` printed them.
+again and repeat.
+
+When `make check` passes but a live answer fails (an error from the API or from `SMOKE_ALL=1 make
+smoke`, such as "did not return JSON"), the mocks cannot fix it: `make check` reads the mocks, the
+live app never does. Change the ticket text, the prompt or the hook instead. If it still fails
+after two tries, stop and report the exact error, the example and what you changed. Never report
+success while a check fails. The final reply gives the version and app URL as `make wait` printed
+them.

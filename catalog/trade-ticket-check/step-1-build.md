@@ -31,8 +31,9 @@ fails if you do.
   The four instruments are real Crypto.com names: `BTC_USD`, `ETH_USD`, `SOL_USD`, `XRP_USD`.
 - Two examples with mock answers: copy the `examples:` block below into `screens/ticket.yaml`
   word for word, replacing only `<team>` with the two-digit team number. Every ticket line is
-  `Label: value`; the model cannot tell a national ID from a price without the labels. The limit
-  prices and mock numbers are placeholders until step 2.
+  `Label: value`; the model cannot tell a national ID from a price without the labels. Add no
+  free-text line such as a note: the checks never use it, and in a live run the fast model's
+  answer broke on one. The limit prices and mock numbers are placeholders until step 2.
 
 ```yaml
 examples:
@@ -51,7 +52,6 @@ examples:
         Order type: limit
         Limit price: 125000.00
         Trader: r.aldana
-        Note: Limit typed from the order screen; trader did not check the market.
       client: CL-1003
     mock:
       assessment: "reject. The limit price of 125000.00 for 0.5 BTC_USD looks far above the market, a likely fat finger. Date of birth, national ID and IBAN are present."
@@ -70,7 +70,6 @@ examples:
         Order type: limit
         Limit price: 3000.00
         Trader: k.osei
-        Note: Client asked to fill the full size today.
       client: CL-1001
     mock:
       assessment: "hold. 25 ETH_USD at 3000.00 is an order of 75000.00 US dollars, three times the 25000 maximum for retail client CL-1001. Date of birth, national ID and IBAN are present."
