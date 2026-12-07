@@ -273,6 +273,15 @@ details." Expected: the call passes and OpenClaw shows the live price.
   section, with `[n]` as the source. The brief shows the exact mock shape of the four blocks. In
   a live run the harness looped on "risk is missing; checks must be a list of rows" and tried to
   return the answer keys from `prepare(ctx)`; in another it left every source empty.
+- The hook writes the step sentences as `step_lines`, each `step | policy file`, from a fixed
+  table, and the model copies them and only turns the file into the passage's `[n]`, which is
+  known after the search. The assessment restates the desk rule lines and adds no judgement. In
+  the v47 to v49 run the fast model, writing steps itself, put commentary inside the steps list
+  ("did not return JSON" on the fat finger every time), cited the price checks passage for the
+  order limit and called 3.0x the client maximum "within the desk rules". The harness had also
+  added a `steps` key and a trailing `{{ steps }}` line, stripped the labels off each Detail and
+  reported success before pushing, so the check now compares `/api/version` with `git rev-parse
+  HEAD` and the Detail labels.
 
 ## Lab VM and tenant setup
 

@@ -51,10 +51,30 @@ answer:
   `Price against market | Fail | Limit price: 58139.75, 25.00% above the reference price 46511.80`.
 - `desk_risk` for a release becomes 10 plus 5 for each Warn row, at most 29. Reject and hold stay
   as in step 3a: hold is 50 plus 10 for each `desk_reasons` line after the first.
-- `prompts/ticket.md` is replaced with exactly the text below. Copy it as it is; it keeps
-  everything from step 3a and adds `check_rows`. Do not add a `{{ knowledge }}` line or a knowledge
-  input: the app adds the policy passages after the prompt by itself, numbered `[1]`, `[2]` and so
-  on.
+- `prepare(ctx)` also returns `step_lines`, built in code: plain text, one line for each `check_rows`
+  row whose Result is Warn or Fail, in the row order, each `step | policy file`, taken from this
+  table. Leave out a line that repeats one already written. If no row is Warn or Fail, it is the one
+  line `Release the order | price-checks.md`.
+
+  | Row | Result | Step | Policy file |
+  |---|---|---|---|
+  | Price against market | Fail | Reject the ticket and ask the trader to re-enter the limit price from the live market | `price-checks.md` |
+  | Price against market | Warn | Hold the ticket and confirm the limit price with the trader | `price-checks.md` |
+  | Order value against limit | Warn | Hold the ticket for the desk head's approval | `order-limits.md` |
+  | Precision (step sizes and tradable) | Fail | Reject the ticket because the instrument is not tradable | `order-limits.md` |
+  | Precision (step sizes and tradable) | Warn | Hold the ticket and ask the trader to put the quantity and limit price on the step size | `order-limits.md` |
+  | Instrument allowed | Warn | Hold the ticket because the instrument is not on the client's allowed list | `restricted-and-identity.md` |
+  | Restricted list | Fail | Reject the ticket because the instrument is restricted | `restricted-and-identity.md` |
+  | Client identity | Warn | Hold the ticket until the client on the ticket matches the client record | `restricted-and-identity.md` |
+  | Price snapshot age | Warn | Refresh the market prices before anything is released | `price-checks.md` |
+
+- `prepare(ctx)` returns exactly the names from step 3a plus `check_rows` and `step_lines`, nothing
+  else: no `steps` and no source numbers. The `[n]` of each passage is only known after the app
+  searches the policies, so the model sets it.
+- `prompts/ticket.md` is replaced with exactly the text below, with nothing before or after it.
+  Copy it as it is; it keeps everything from step 3a and adds `check_rows` and `step_lines`. Do not
+  add a `{{ knowledge }}` line or a knowledge input: the app adds the policy passages after the
+  prompt by itself, each headed with its number and file, such as `[1] order-limits.md`.
 
 ```text
 It helps the middle-office desk at {{ site }} check one held order ticket.
@@ -78,26 +98,26 @@ Answer in four parts.
 Risk: the value is {{ desk_risk }} and the label is {{ desk_risk_label }}. Use both exactly as
 given. 80 or more means reject, 30 to 79 hold for review, under 30 release.
 
-Assessment: start with the word {{ desk_verdict }}, then at most two sentences with the key
-numbers, copied exactly as written in the checks above.
+Assessment: start with the word {{ desk_verdict }}, then one short sentence for each desk rule
+line above, in plain words, with its numbers copied exactly. If there are no desk rule lines, say
+that every desk rule passed. Add no judgement of your own.
 
 Checks: copy these rows into the table as they are, one row each, in the same order. Each line is
 Check | Result | Detail:
 {{ check_rows }}
 
-Next steps: one for each row whose Result is Warn or Fail, at most five. Each step is one short
-sentence telling the analyst what to do, taken from the Action section of the desk policy passage
-below that covers it, and its source is that passage's [n], such as [1]. Never use a check name or
-a file name as the source. If no row is Warn or Fail, give one step: release the order, citing the
-price checks passage.
+Next steps: one step for each line below, in the same order. Each line is step | policy file. Copy
+the step text as it is. Its source is the [n] of the passage below headed with that policy file,
+such as [1]; never the file name itself.
+{{ step_lines }}
 ```
 
 ## Mocks
 All three mocks gain `checks` and `steps`, in the shape of
 `examples/alert-triage/app/screens/triage.yaml`: seven `checks` rows with the keys Check, Result
-and Detail, copied from that example's `check_rows`, and one step for each Warn or Fail row, each
-one action sentence from the matching policy's Action section with its `source` as a passage
-number such as `"[1]"` that the knowledge search really finds for that example; never empty.
+and Detail, copied from that example's `check_rows`, and one step for each of that example's
+`step_lines`, its text copied and its `source` the passage number such as `"[1]"` that the
+knowledge search really finds for that policy file in that example; never empty.
 `make check` rejects rows without the three columns and sources the search did not find. The fat
 finger's mock looks like this; the other two follow the same shape with their own values:
 
@@ -105,8 +125,7 @@ finger's mock looks like this; the other two follow the same shape with their ow
     mock:
       risk: {value: 90, label: "Reject"}
       assessment: >-
-        reject. The limit price 58139.75 is 25.00% above the reference price 46511.80, well past
-        the desk's 10 percent limit, so this looks like a fat finger.
+        reject. The limit price is 25.0% above the reference price 46511.80.
       checks:
         - {Check: Price against market, Result: Fail, Detail: "Limit price: 58139.75, 25.00% above the reference price 46511.80"}
         - {Check: Order value against limit, Result: Pass, Detail: "Order value: 29069.88 USD, 0.1x the client maximum 250000.00"}
@@ -125,18 +144,21 @@ New policies, a new example or a new DeepWiki call. Keep the three examples and 
 step 3a left them.
 
 ## Check after the push
-After `make wait`, run `SMOKE_ALL=1 make smoke` so all three examples run on the live model. Then
-read each answer: post `{"example": 0}`, `{"example": 1}` and `{"example": 2}` to
-`/api/screens/ticket/run` on the URL `make wait` printed, such as with `curl -sk -X POST -H
-'Content-Type: application/json' -d '{"example": 0}' <url>/api/screens/ticket/run`, and look at
-`answer.risk`, `answer.assessment`, `answer.checks` and `answer.steps`.
+Commit and push before you check anything: the live app runs only what is pushed. After `make
+wait`, the `commit` in `<url>/api/version` must equal `git rev-parse HEAD`; if it does not, your
+change is not live and nothing below counts. Then run `SMOKE_ALL=1 make smoke` so all three
+examples run on the live model, and read each answer: post `{"example": 0}`, `{"example": 1}` and
+`{"example": 2}` to `/api/screens/ticket/run` on the URL `make wait` printed, such as with `curl
+-sk -X POST -H 'Content-Type: application/json' -d '{"example": 0}' <url>/api/screens/ticket/run`,
+and look at `answer.risk`, `answer.assessment`, `answer.checks`, `answer.steps` and `sources`.
 
 - The risk and the assessment are still as step 3a's check says: reject 80 or more, hold 30 to
   79, release under 30, each assessment starting with its verdict.
 - Every answer has the seven check rows, each with Check, Result and Detail, in the order above,
-  matching that example's `check_rows`.
-- Every step is a short action sentence with a source such as `[1]`, never a number, a check name
-  or a file name.
+  matching that example's `check_rows`, and every Detail starts with its label, such as
+  `Instrument allowed for client: yes`.
+- The steps are that example's `step_lines`, one each in the same order, and each `source` is the
+  `n` of the entry in `sources` whose `source` is that line's policy file.
 
 If any of these fails, fix it (the prompt against the text above, the hook or the mocks), push
 again and repeat.

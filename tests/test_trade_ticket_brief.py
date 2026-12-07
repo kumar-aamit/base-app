@@ -14,7 +14,8 @@ from baseapp import check
 BRIEFS = Path(__file__).resolve().parents[1] / "catalog" / "trade-ticket-check"
 STEP_3A, STEP_3B = BRIEFS / "step-3a-policies.md", BRIEFS / "step-3b-checks.md"
 KEYS_3A = {"ticket_checks", "desk_verdict", "desk_reasons", "desk_risk", "desk_risk_label"}
-KEYS_3B = KEYS_3A | {"check_rows"}
+KEYS_3B = KEYS_3A | {"check_rows", "step_lines"}
+POLICIES = {"price-checks.md", "order-limits.md", "restricted-and-identity.md"}
 ROWS = ["Price against market", "Order value against limit", "Precision (step sizes and tradable)",
         "Instrument allowed", "Restricted list", "Client identity", "Price snapshot age"]
 
@@ -82,6 +83,20 @@ def test_step_3b_answer_is_3a_plus_the_table_and_checklist():
     assert all(re.fullmatch(r"\[\d+\]", s["source"]) for s in mock["steps"])
 
 
+def test_step_3b_steps_come_from_the_table_and_cite_by_policy_file():
+    text = STEP_3B.read_text(encoding="utf-8")
+    table = re.findall(r"^  \| (.+?) \| (Warn|Fail) \| (.+?) \| `(.+?)` \|$", text, re.M)
+    assert {row for row, *_ in table} == set(ROWS)
+    assert {policy for *_, policy in table} == POLICIES
+    assert not [r for r in table if r[0] == "Price snapshot age" and r[1] == "Fail"]
+    mock = yaml.safe_load(textwrap.dedent(mock_yaml(STEP_3B)))["mock"]
+    fails_and_warns = [(r["Check"], r["Result"]) for r in mock["checks"] if r["Result"] != "Pass"]
+    by_row = {(row, result): step for row, result, step, _ in table}
+    assert [s["step"] for s in mock["steps"]] == [by_row[k] for k in fails_and_warns]
+    assert "`Release the order | price-checks.md`" in text
+    assert "`git rev-parse HEAD`" in text
+
+
 def test_step_3a_command_prints_the_sol_usd_numbers(tmp_path):
     command = blocks(STEP_3A, "bash")
     assert len(command) == 1
@@ -114,8 +129,9 @@ def test_step_3_briefs_build_an_app_that_passes_make_check(tmp_path, capsys, pat
         (tmp_path / d).mkdir()
     rows = "\\n".join(f"{row} | Pass | ok" for row in ROWS)
     (tmp_path / "app.yaml").write_text(APP_YAML)
+    steps = '"step_lines": "Refresh the market prices before anything is released | price-checks.md",'
     (tmp_path / "hooks.py").write_text(HOOKS.replace(
-        "CHECK_ROWS", f'"check_rows": "{rows}",' if "check_rows" in keys else ""))
+        "CHECK_ROWS", f'"check_rows": "{rows}", {steps}' if "check_rows" in keys else ""))
     (tmp_path / "prompts" / "ticket.md").write_text(prompt_text(path))
     (tmp_path / "knowledge" / "price-checks.md").write_text(
         "# Desk policy: price checks\n\n## Action\nOver 10 percent from the reference price, reject the ticket "
