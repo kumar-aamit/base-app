@@ -3,6 +3,11 @@
 For the harness. Step 1 is already in `app/`. Build only what this file lists, nothing from the
 other step files. End with `make check` passing, a push, `make wait` and `make smoke`.
 
+Every path in this file is under `app/`: `data/prices.csv` means `app/data/prices.csv`,
+`knowledge/` means `app/knowledge/` and `hooks.py` means `app/hooks.py`. Run commands such as
+`make check` from the repo root, but never create or change files outside `app/`; `make check`
+fails if you do.
+
 ## Fetch the prices
 - You fetch the prices while building; the app makes no network calls. Call `get_ticker` on the
   mcporter server `cryptocom` once for each instrument in the sample tickets and in

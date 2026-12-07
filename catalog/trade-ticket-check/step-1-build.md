@@ -4,6 +4,11 @@ For the harness. Build only what this file lists, nothing from the other step fi
 finished app for this brief in `examples/`: copy the patterns from `examples/alert-triage/app/`.
 End with `make check` passing, a push, `make wait` and `make smoke`.
 
+Every path in this file is under `app/`: `data/prices.csv` means `app/data/prices.csv`,
+`knowledge/` means `app/knowledge/` and `hooks.py` means `app/hooks.py`. Run commands such as
+`make check` from the repo root, but never create or change files outside `app/`; `make check`
+fails if you do.
+
 ## What to build
 - First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.
 - `app.yaml`: name Trade Ticket Check, mark `circle-check`, brand `"#14532D"`, site

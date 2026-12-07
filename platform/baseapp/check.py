@@ -18,6 +18,7 @@ from .hookrunner import HookError
 from .pin import tree_hash
 from .runner import load_runtime
 from .screens import ScreenError
+from .seed import outside_app
 
 URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 WHITE_TEXT_MIN = 4.5
@@ -141,6 +142,14 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
             ok("platform/ is unchanged")
         else:
             fail("platform/ was changed; only edit app/. Restore it with: git checkout -- platform/")
+        if (platform_dir / "SEED").is_file():
+            stray = outside_app(platform_dir.resolve().parent, platform_dir / "SEED")
+            for problem in stray:
+                fail(problem)
+            if not stray:
+                ok("nothing was added or changed outside app/")
+        else:
+            print("skip  platform/SEED not found, so files outside app/ are not checked")
 
     for problem in external_urls(app_dir):
         fail(problem)

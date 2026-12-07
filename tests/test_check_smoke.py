@@ -1,4 +1,5 @@
 import json
+import subprocess
 
 import httpx
 from fastapi.testclient import TestClient
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 from baseapp import check, smoke
 from baseapp.main import create_app
 from baseapp.pin import tree_hash
+from baseapp.seed import manifest
 from tests.test_llm_runner import make_app
 
 
@@ -119,6 +121,99 @@ def test_missing_pin_skips_the_platform_comparison(tmp_path, capsys):
     (tmp_path / "platform" / "baseapp").mkdir(parents=True)
     code, out = run_check(tmp_path / "app", capsys, platform_dir=tmp_path / "platform")
     assert code == 0 and "skip  platform/PIN not found" in out
+
+
+def seeded_repo(root):
+    """A lab repo as build-lab-repo.sh writes it: app/, a few seeded files, platform/PIN and platform/SEED."""
+    (root / "app").mkdir(parents=True)
+    make_app(root / "app")
+    (root / "platform" / "baseapp").mkdir(parents=True)
+    (root / "platform" / "baseapp" / "x.py").write_text("a = 1\n")
+    (root / "catalog" / "trade-ticket-check").mkdir(parents=True)
+    (root / "catalog" / "trade-ticket-check" / "step-1-build.md").write_text("Build it.\n")
+    (root / "examples" / "alert-triage").mkdir(parents=True)
+    (root / "examples" / "alert-triage" / "README.md").write_text("Example.\n")
+    (root / "AGENTS.md").write_text("Rules.\n")
+    (root / "platform" / "PIN").write_text(tree_hash(root / "platform" / "baseapp") + "\n")
+    (root / "platform" / "SEED").write_text(manifest(root))
+    return root
+
+
+def check_repo(root, capsys):
+    return run_check(root / "app", capsys, platform_dir=root / "platform")
+
+
+def test_seeded_repo_with_changes_only_in_app_passes(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "app" / "data").mkdir(exist_ok=True)
+    (root / "app" / "data" / "prices.csv").write_text("instrument,last\nBTC_USD,1\n")
+    (root / "app" / "__pycache__").mkdir(exist_ok=True)
+    (root / "lab.env").write_text("LLM_MOCK=1\n")
+    code, out = check_repo(root, capsys)
+    assert code == 0, out
+    assert "ok    nothing was added or changed outside app/" in out
+
+
+def test_files_added_at_the_repo_root_fail_with_where_to_move_them(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "data").mkdir()
+    (root / "data" / "clients.csv").write_text("client_id\nCL-1001\n")
+    (root / "knowledge").mkdir()
+    (root / "knowledge" / "price-checks.md").write_text("# Desk policy\n")
+    code, out = check_repo(root, capsys)
+    assert code == 1
+    assert "FAIL  data/clients.csv is outside app/; move it to app/data/clients.csv. Only app/ is yours." in out
+    assert "FAIL  knowledge/price-checks.md is outside app/; move it to app/knowledge/price-checks.md." in out
+
+
+def test_new_file_in_examples_fails(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "examples" / "trade-ticket-check").mkdir()
+    (root / "examples" / "trade-ticket-check" / "TKT-4-0401.yaml").write_text("ticket: x\n")
+    code, out = check_repo(root, capsys)
+    assert code == 1
+    assert "examples/trade-ticket-check/TKT-4-0401.yaml is a new file in examples/, which is not yours" in out
+
+
+def test_changed_catalog_file_fails(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "catalog" / "trade-ticket-check" / "step-1-build.md").write_text("Build something else.\n")
+    code, out = check_repo(root, capsys)
+    assert code == 1 and "catalog/trade-ticket-check/step-1-build.md was changed; only edit app/." in out
+
+
+def test_many_stray_files_are_capped(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "data").mkdir()
+    for i in range(14):
+        (root / "data" / f"f{i:02}.csv").write_text("x\n")
+    code, out = check_repo(root, capsys)
+    assert code == 1 and out.count("is outside app/") == 10 and "and 4 more file(s) outside app/" in out
+
+
+def test_committed_stray_files_fail_and_gitignored_files_do_not(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / ".gitignore").write_text("lab.env\nscratch/\n")
+    (root / "platform" / "SEED").write_text(manifest(root))
+    git = ["git", "-c", "user.email=t@example.com", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    (root / "scratch").mkdir()
+    (root / "scratch" / "notes.txt").write_text("ignored\n")
+    (root / "knowledge").mkdir()
+    (root / "knowledge" / "order-limits.md").write_text("# Desk policy\n")
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run([*git, "commit", "-qm", "seed and a stray file"], cwd=root, check=True)
+    code, out = check_repo(root, capsys)
+    assert code == 1 and "knowledge/order-limits.md is outside app/" in out and "scratch/" not in out
+
+
+def test_lab_repo_without_seed_skips_the_outside_app_check(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "platform" / "SEED").unlink()
+    (root / "data").mkdir()
+    (root / "data" / "clients.csv").write_text("x\n")
+    code, out = check_repo(root, capsys)
+    assert code == 0 and "skip  platform/SEED not found" in out
 
 
 def recording_fetch(screens, calls):

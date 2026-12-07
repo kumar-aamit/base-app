@@ -23,7 +23,8 @@ The analyst pastes a held order ticket and picks the client. The app returns:
 For the harness: do not build from this file. Each build prompt names one step file in
 `catalog/trade-ticket-check/`; read only that file and build only what it lists. Prompt 1 names
 `step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 2b `step-2b-rules.md` and prompt 3
-`step-3-shape.md`.
+`step-3-shape.md`. Every path in the step files is under `app/`; never create or change files
+outside `app/`.
 
 ## Made-up data
 Every person and identifier is made up. The tickets use the made-up IBAN
