@@ -60,8 +60,26 @@ def test_bad_input_type_names_field_and_fix(tmp_path):
 def test_missing_prompt_file(tmp_path):
     d = app_dir(tmp_path)
     (d / "prompts" / "triage.md").unlink()
-    with pytest.raises(ScreenError, match=r"app/prompts/triage.md is missing"):
+    with pytest.raises(ScreenError, match=r"app/screens/triage.yaml needs app/prompts/triage.md: create it and use "
+                                          r"every input in it: \{\{ alert \}\}, \{\{ logs \}\}, \{\{ asset \}\}"):
         load_screen(d, "triage")
+
+
+def test_every_problem_in_a_screen_is_reported_at_once(tmp_path):
+    d = app_dir(tmp_path, TRIAGE.replace("model: smart", "model: huge").replace("type: select", "type: dropdown")
+                .replace("knowledge: knowledge/", "knowledge: policies/"))
+    (d / "prompts" / "triage.md").unlink()
+    with pytest.raises(ScreenError) as err:
+        load_screen(d, "triage")
+    assert err.value.problems == [
+        'app/screens/triage.yaml: model "huge" is not valid; use fast or smart',
+        'app/screens/triage.yaml: inputs[2].type "dropdown" is not valid; use one of text, textarea, select, '
+        'number, toggle, file',
+        "app/screens/triage.yaml has knowledge: policies/ but app/policies/ is missing: create app/policies/ "
+        "with at least one .md document, or remove the knowledge line",
+        "app/screens/triage.yaml needs app/prompts/triage.md: create it",
+    ]
+    assert err.value.inputs is None
 
 
 def test_layout_not_built_yet_says_so(tmp_path):

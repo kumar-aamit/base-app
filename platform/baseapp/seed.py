@@ -62,7 +62,8 @@ def outside_app(root: Path, seed_file: Path) -> list[str]:
             problems.append(f"{rel} was changed; only edit app/. Put it back as it was seeded, "
                             f"for example with git checkout <the commit before your change> -- {rel}")
     if len(problems) > SHOWN:
-        problems = problems[:SHOWN] + [f"and {len(problems) - SHOWN} more file(s) outside app/"]
+        problems = problems[:SHOWN] + [f"and {len(problems) - SHOWN} more file(s) outside app/; "
+                                       f"move or delete them the same way"]
     return problems
 
 

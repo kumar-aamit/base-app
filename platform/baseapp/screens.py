@@ -20,7 +20,12 @@ INPUT_KEYS = {"name", "type", "label", "optional", "placeholder", "accept", "opt
 
 
 class ScreenError(Exception):
-    pass
+    """Every problem in a screen, one per line; inputs holds its inputs when they parsed, else None."""
+
+    def __init__(self, problems, inputs: "tuple[InputSpec, ...] | None" = None):
+        self.problems = [problems] if isinstance(problems, str) else list(problems)
+        self.inputs = inputs
+        super().__init__("\n".join(self.problems))
 
 
 @dataclass(frozen=True)
@@ -104,7 +109,7 @@ def _input(app_dir: Path, raw, where: str) -> InputSpec:
         raise ScreenError(f'{where}.type "{kind}" is not valid; use one of {", ".join(INPUT_TYPES)}')
     choices = _choices(app_dir, raw.get("options"), where) if kind == "select" else ()
     if kind == "select" and not choices:
-        raise ScreenError(f"{where}.options is empty; a select needs at least one option")
+        raise ScreenError(f"{where}.options is empty; a select needs at least one option, like options: [Low, High]")
     return InputSpec(
         name=name, type=kind,
         label=str(raw.get("label") or name.replace("_", " ").capitalize()),
@@ -173,7 +178,7 @@ def _status(raw, where: str = "status") -> tuple[StatusChip, ...]:
     return tuple(chips)
 
 
-def _knowledge(app_dir: Path, value: str) -> Path:
+def _knowledge(app_dir: Path, value: str, label: str) -> Path:
     fix = "use a folder inside app/, like knowledge/"
     if Path(value).is_absolute():
         raise ScreenError(f'knowledge: "{value}" is an absolute path; {fix}')
@@ -187,7 +192,9 @@ def _knowledge(app_dir: Path, value: str) -> Path:
         raise ScreenError(f"knowledge: app/{value} is a symlink to {folder}, outside app/; "
                           f"copy the documents into a folder inside app/ instead")
     if not folder.is_dir():
-        raise ScreenError(f"knowledge: app/{value} is missing; create the folder or remove knowledge:")
+        rel = f"app/{Path(value).as_posix()}/"
+        raise ScreenError(f"{label} has knowledge: {value} but {rel} is missing: create {rel} with at least "
+                          f"one .md document, or remove the knowledge line")
     for path in sorted(folder.rglob("*")):
         if root not in path.resolve().parents:
             rel = Path(value, path.relative_to(folder)).as_posix()
@@ -196,21 +203,40 @@ def _knowledge(app_dir: Path, value: str) -> Path:
     return folder
 
 
+def _missing_prompt(label: str, name: str, inputs: tuple[InputSpec, ...] | None) -> str:
+    fix = "create it"
+    if inputs:
+        fix += " and use every input in it: " + ", ".join(f"{{{{ {i.name} }}}}" for i in inputs)
+    return f"{label} needs app/prompts/{name}.md: {fix}"
+
+
 def load_screen(app_dir: Path, name: str) -> ScreenSpec:
+    """Raises ScreenError listing every problem in the screen file and its prompt, each with its fix."""
     app_dir = Path(app_dir)
     label = f"app/screens/{name}.yaml"
     path = app_dir / "screens" / f"{name}.yaml"
+    prompt_path = app_dir / "prompts" / f"{name}.md"
+    problems = []
+    raw = None
     if not path.is_file():
-        raise ScreenError(f"{label} is missing; app.yaml lists screen {name}, so add that file")
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except yaml.YAMLError as exc:
-        raise ScreenError(f"{label}: invalid YAML ({exc}); check the indentation and brackets") from None
-    if not isinstance(raw, dict):
-        raise ScreenError(f"{label}: expected fields like title: and layout:")
+        problems.append(f"{label} is missing; app.yaml lists screen {name}, so create {label}, "
+                        f"or remove {name} from screens: in app/app.yaml")
+    else:
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as exc:
+            problems.append(f"{label}: invalid YAML ({exc}); check the indentation and brackets")
+        if raw is not None and not isinstance(raw, dict):
+            problems.append(f"{label}: expected fields like title: and layout:; write one field per line, "
+                            f"like title: Triage an alert")
+            raw = None
+    if raw is None:
+        if not prompt_path.is_file():
+            problems.append(_missing_prompt(label, name, None))
+        raise ScreenError(problems)
 
     def fail(msg: str):
-        raise ScreenError(f"{label}: {msg}")
+        problems.append(msg if msg.startswith(label) else f"{label}: {msg}")
 
     for key in raw:
         if key not in SCREEN_KEYS:
@@ -219,7 +245,7 @@ def load_screen(app_dir: Path, name: str) -> ScreenSpec:
     layout = str(raw.get("layout", "review"))
     if layout in PLANNED_LAYOUTS:
         fail(f'layout "{layout}" is not available in this platform version; use review')
-    if layout not in LAYOUTS:
+    elif layout not in LAYOUTS:
         fail(f'layout "{layout}" is not valid; use review')
     model = str(raw.get("model", "fast"))
     if model not in MODELS:
@@ -227,49 +253,71 @@ def load_screen(app_dir: Path, name: str) -> ScreenSpec:
     output = str(raw.get("output", "json"))
     if output in PLANNED_OUTPUTS:
         fail(f'output "{output}" is not available in this platform version; use json')
-    if output not in OUTPUTS:
+    elif output not in OUTPUTS:
         fail(f'output "{output}" is not valid; use json')
     reasoning = raw.get("reasoning", True)
     if reasoning not in (True, False, "on", "off"):
-        fail('reasoning must be on or off')
+        fail('reasoning must be on or off; write reasoning: on or reasoning: off')
 
     raw_inputs = raw.get("inputs") or []
+    inputs_ok = True
     if not isinstance(raw_inputs, list) or not raw_inputs:
         fail("inputs must list at least one input, like - {name: alert, type: textarea}")
-    try:
-        inputs = tuple(_input(app_dir, r, f"inputs[{i}]") for i, r in enumerate(raw_inputs))
-        raw_answer = raw.get("answer") or []
-        if not isinstance(raw_answer, list) or not raw_answer:
-            raise ScreenError("answer must list at least one block, like [text]")
-        blocks = []
-        for i, r in enumerate(raw_answer):
-            b = _block(r, f"answer[{i}]")
-            if b.key in {x.key for x in blocks}:
-                raise ScreenError(f'answer[{i}]: key "{b.key}" is used twice; add key: to one of them')
-            blocks.append(b)
-    except ScreenError as exc:
-        fail(str(exc))
+        raw_inputs, inputs_ok = [], False
+    inputs = []
+    for i, r in enumerate(raw_inputs):
+        try:
+            inputs.append(_input(app_dir, r, f"inputs[{i}]"))
+        except ScreenError as exc:
+            fail(str(exc))
+            inputs_ok = False
+    inputs = tuple(inputs)
 
-    if len({i.name for i in inputs}) != len(inputs):
-        fail("two inputs share a name; give each input its own name")
+    raw_answer = raw.get("answer") or []
+    blocks = []
+    if not isinstance(raw_answer, list) or not raw_answer:
+        fail("answer must list at least one block, like [text]")
+        raw_answer = []
+    for i, r in enumerate(raw_answer):
+        try:
+            b = _block(r, f"answer[{i}]")
+        except ScreenError as exc:
+            fail(str(exc))
+            continue
+        if b.key in {x.key for x in blocks}:
+            fail(f'answer[{i}]: key "{b.key}" is used twice; add key: to one of them')
+        else:
+            blocks.append(b)
+
+    seen = [i.name for i in inputs]
+    if twice := sorted({n for n in seen if seen.count(n) > 1}):
+        fail(f"two inputs share the name {', '.join(twice)}; give each input its own name")
 
     knowledge = None
     if raw.get("knowledge"):
         try:
-            knowledge = _knowledge(app_dir, str(raw["knowledge"]))
+            knowledge = _knowledge(app_dir, str(raw["knowledge"]), label)
         except ScreenError as exc:
             fail(str(exc))
 
     names = {i.name for i in inputs}
     examples = []
-    for i, ex in enumerate(raw.get("examples") or []):
+    raw_examples = raw.get("examples") or []
+    if not isinstance(raw_examples, list):
+        fail("examples must be a list, like - {label: Spray, inputs: {alert: ...}}")
+        raw_examples = []
+    for i, ex in enumerate(raw_examples):
         if not isinstance(ex, dict) or not isinstance(ex.get("inputs"), dict):
-            fail(f"examples[{i}] needs label: and inputs:")
-        for key in ex["inputs"]:
-            if key not in names:
-                fail(f'examples[{i}].inputs: unknown input "{key}"; use one of {", ".join(sorted(names))}')
+            fail(f"examples[{i}] needs label: and inputs:, like - {{label: Spray, inputs: {{alert: ...}}}}")
+            continue
+        if inputs_ok:
+            for key in ex["inputs"]:
+                if key not in names:
+                    fail(f'examples[{i}].inputs: unknown input "{key}"; use one of {", ".join(sorted(names))}')
         if ex.get("mock") is not None and not isinstance(ex["mock"], dict):
-            fail(f"examples[{i}].mock must be the JSON answer the mock model returns")
+            fail(f"examples[{i}].mock must be the JSON answer the mock model returns; write it as a mapping "
+                 f"with one key per answer block")
+            continue
         examples.append(Example(label=str(ex.get("label") or f"Example {i + 1}"),
                                 inputs={k: str(v) for k, v in ex["inputs"].items()},
                                 mock=ex.get("mock")))
@@ -280,12 +328,13 @@ def load_screen(app_dir: Path, name: str) -> ScreenSpec:
             status = _status(raw["status"])
         except ScreenError as exc:
             fail(str(exc))
-        if knowledge is None and any(c.kind == "knowledge" for c in status):
+        if status and not raw.get("knowledge") and any(c.kind == "knowledge" for c in status):
             fail("status lists knowledge but the screen has no knowledge: folder; add one or drop the chip")
 
-    prompt_path = app_dir / "prompts" / f"{name}.md"
     if not prompt_path.is_file():
-        raise ScreenError(f"app/prompts/{name}.md is missing; every screen needs a prompt file")
+        problems.append(_missing_prompt(label, name, inputs if inputs_ok else None))
+    if problems:
+        raise ScreenError(problems, inputs if inputs_ok else None)
 
     return ScreenSpec(
         name=name,

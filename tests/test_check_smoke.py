@@ -30,6 +30,8 @@ def test_low_contrast_brand_fails(tmp_path, capsys):
                         else app_yaml.read_text() + "brand: \"#FFD54F\"\n")
     code, out = run_check(tmp_path, capsys)
     assert code == 1 and "brand #FFD54F" in out and "4.5" in out
+    assert 'use a darker color, like brand: "#8A732B"' in out
+    assert check.contrast_with_white(check.darker("#FFD54F")) >= check.WHITE_TEXT_MIN
 
 
 def test_external_url_fails(tmp_path, capsys):
@@ -56,11 +58,12 @@ def test_screen_without_examples_fails(tmp_path, capsys):
     assert code == 1 and "triage: add at least one example" in out
 
 
-def test_broken_yaml_reports_and_stops(tmp_path, capsys):
+def test_broken_yaml_reports_and_skips_what_depends_on_it(tmp_path, capsys):
     make_app(tmp_path)
     (tmp_path / "screens" / "triage.yaml").write_text("title: [\n")
     code, out = run_check(tmp_path, capsys)
-    assert code == 1 and "app/screens/triage.yaml" in out
+    assert code == 1 and "FAIL  app/screens/triage.yaml: invalid YAML" in out
+    assert "skip  triage: input-use check and examples skipped: fix the above first" in out
 
 
 def test_knowledge_outside_app_fails(tmp_path, capsys):
@@ -103,7 +106,8 @@ def test_mock_table_rows_without_the_declared_columns_fail(tmp_path, capsys):
     code, out = run_check(tmp_path, capsys)
     assert code == 1
     assert ('triage: example "Spray": the answer did not fit the screen: checks row 1 has name, type, value; '
-            'each row needs Check, Result, Detail') in out
+            'each row needs Check, Result, Detail; make the mock in app/screens/triage.yaml examples[0] match '
+            'the answer blocks') in out
 
 
 def test_hook_key_the_prompt_never_uses_fails(tmp_path, capsys):
@@ -113,9 +117,22 @@ def test_hook_key_the_prompt_never_uses_fails(tmp_path, capsys):
         "    return {'failed': ctx.inputs['logs'].count('FAIL'), 'check_rows': 'Failures | Warn | 2'}\n")
     code, out = run_check(tmp_path, capsys)
     assert code == 1
-    assert ("FAIL  app/hooks.py returns check_rows but app/prompts/triage.md never uses it, so the model never "
-            "sees it; add {{ check_rows }} to the prompt") in out
-    assert "returns failed" not in out
+    assert ("FAIL  app/prompts/triage.md never uses check_rows from prepare(ctx): add {{ check_rows }} to the "
+            "prompt, or stop returning it") in out
+    assert "failed" not in next(line for line in out.splitlines() if "prepare(ctx)" in line)
+
+
+def test_every_unused_hook_name_is_named_in_one_line(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def prepare(ctx):\n"
+        "    return {'failed': 1, 'desk_risk': 10, 'desk_risk_label': 'High', 'checked_at': '09:30'}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and out.count("FAIL") == 1
+    assert ("FAIL  app/prompts/triage.md never uses checked_at, desk_risk, desk_risk_label from prepare(ctx): "
+            "add {{ checked_at }}, {{ desk_risk }} and {{ desk_risk_label }} to the prompt, or stop returning "
+            "them\n") in out
+    assert "\n1 problem: fix it, then run make check again.\n" in out
 
 
 def test_hook_keys_from_every_return_of_prepare_are_checked(tmp_path, capsys):
@@ -128,7 +145,7 @@ def test_hook_keys_from_every_return_of_prepare_are_checked(tmp_path, capsys):
         "        return {'failed': 0, 'desk_risk': 10}\n"
         "    return {'failed': ctx.inputs['logs'].count('FAIL'), **{'unpacked': helper()}}\n")
     code, out = run_check(tmp_path, capsys)
-    assert code == 1 and "app/hooks.py returns desk_risk but" in out
+    assert code == 1 and "app/prompts/triage.md never uses desk_risk from prepare(ctx)" in out
     assert "not_returned" not in out and "unpacked" not in out
 
 
@@ -140,6 +157,64 @@ def test_hook_that_returns_a_variable_is_not_checked_for_unused_keys(tmp_path, c
         "    return out\n")
     code, out = run_check(tmp_path, capsys)
     assert code == 0, out
+
+
+def test_independent_problems_across_files_and_screens_all_appear_in_one_run(tmp_path, capsys):
+    make_app(tmp_path, prompt="Verdict for:\n{{ logs }}\n")
+    (tmp_path / "app.yaml").write_text('name: Alert Triage\nbrand: "#FFD54F"\nscreens: [triage, notes]\n')
+    screen = (tmp_path / "screens" / "triage.yaml").read_text()
+    (tmp_path / "screens" / "triage.yaml").write_text(screen.replace("knowledge: knowledge/", "knowledge: policies/"))
+    (tmp_path / "screens" / "notes.yaml").write_text(screen)
+    (tmp_path / "hooks.py").write_text("import requests\n\n" + (tmp_path / "hooks.py").read_text())
+    code, out = run_check(tmp_path, capsys)
+    fails = [line for line in out.splitlines() if line.startswith("FAIL")]
+    assert code == 1 and fails == [
+        "FAIL  app/hooks.py line 1: requests is not in the Python standard library; hooks.py can only use the "
+        "standard library, so remove the import and use csv, json, re, datetime or ctx.data() instead",
+        "FAIL  app/screens/triage.yaml has knowledge: policies/ but app/policies/ is missing: create "
+        "app/policies/ with at least one .md document, or remove the knowledge line",
+        "FAIL  app/screens/notes.yaml needs app/prompts/notes.md: create it and use every input in it: "
+        "{{ alert }}, {{ logs }}",
+        "FAIL  app/prompts/triage.md never uses the input alert, so the model never sees it: add {{ alert }} "
+        "to the prompt",
+        'FAIL  app/app.yaml: brand #FFD54F is too light for white text (1.4:1, needs 4.5:1); use a darker '
+        'color, like brand: "#8A732B", the same hue darkened',
+    ]
+    assert "\n5 problems: fix them all, then run make check again; the 3 skipped check(s) run then.\n" in out
+
+
+def test_app_yaml_problems_are_all_listed_and_screens_still_checked(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "app.yaml").write_text("name: Alert Triage\nmark: zz\ncolour: red\nscreens: [triage]\n")
+    (tmp_path / "prompts" / "triage.md").unlink()
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert 'FAIL  app/app.yaml: colour: unknown field "colour"' in out
+    assert 'FAIL  app/app.yaml: mark: mark "zz" is not valid' in out
+    assert "FAIL  app/screens/triage.yaml needs app/prompts/triage.md: create it" in out
+    assert "ok    brand #17202B is readable" in out
+    assert "\n3 problems: fix them all" in out
+
+
+def test_dependent_checks_are_skipped_not_reported_as_more_failures(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "prompts" / "triage.md").unlink()
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and out.count("FAIL") == 1
+    assert "FAIL  app/screens/triage.yaml needs app/prompts/triage.md: create it" in out
+    assert ("skip  app/hooks.py: the check that the prompts use every name prepare(ctx) returns skipped: "
+            "fix the above first") in out
+    assert "skip  triage: input-use check and examples skipped: fix the above first" in out
+    assert "\n1 problem: fix it, then run make check again; the 2 skipped check(s) run then.\n" in out
+
+
+def test_a_prompt_jinja_error_is_reported_once_and_its_examples_skipped(tmp_path, capsys):
+    make_app(tmp_path, prompt="{{ alert }}\n{% if logs %}{{ logs }} {{ failed }}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and out.count("FAIL") == 1
+    assert "FAIL  app/prompts/triage.md line 2: Unexpected end of template" in out
+    assert "fix the Jinja2 there" in out
+    assert "skip  triage: input-use check and examples skipped: fix the above first" in out
 
 
 def test_select_options_that_are_not_plain_text_fail(tmp_path, capsys):
