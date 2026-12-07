@@ -76,6 +76,10 @@ class ScreenSpec:
 
 def _choices(app_dir: Path, options, where: str) -> tuple[str, ...]:
     if isinstance(options, list):
+        for o in options:
+            if isinstance(o, (dict, list)):
+                raise ScreenError(f"{where}.options: {o!r} is not plain text; list each option as text, "
+                                  f"or use a CSV file in data/, like data/assets.csv")
         return tuple(str(o) for o in options)
     if isinstance(options, str) and options.endswith(".csv"):
         path = (app_dir / options).resolve()

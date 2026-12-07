@@ -9,11 +9,15 @@ End with `make check` passing, a push, `make wait` and `make smoke`.
 - `app.yaml`: name Trade Ticket Check, mark `circle-check`, brand `"#14532D"`, site
   `Trading desk, on-site`, screens `[ticket]`.
 - `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs:
-  `ticket` (textarea, "Paste the order ticket"), `client` (optional select, "Client", options from
-  `data/clients.csv`). Answer: one `text` block, key `verdict`, title Verdict.
-- `prompts/ticket.md`: release, hold or reject first, then two or three sentences why, quoting the
-  ticket fields that matter (instrument, side, quantity, limit price, client). Never repeat the date
-  of birth, national ID or IBAN in the answer; say only whether each is present.
+  `ticket` (textarea, "Paste the order ticket"), `client` (optional select, "Client",
+  `options: data/clients.csv`). Answer: one `text` block, key `assessment`, title Verdict. Not key
+  `verdict`: the fast model fills a field named verdict with one word.
+- `prompts/ticket.md`, in this order: one line saying it helps the middle-office desk at
+  `{{ site }}` check one held order ticket; `Ticket:` and `{{ ticket }}`; `Client picked by the
+  analyst:` and `{{ client or "none" }}`; then `Assessment:` release, hold or reject first, then two
+  or three sentences why in the same field, quoting the ticket fields that matter (instrument,
+  side, quantity, limit price, client). Never repeat the date of birth, national ID or IBAN in the
+  answer; say only whether each is present.
 - `data/clients.csv`: columns client_id, name, type, max_order_usd, allowed_instruments (separated
   by spaces); CL-1001 Mara Lindqvist (retail, 25000, BTC_USD ETH_USD), CL-1002 Dev Okonkwo-Hale
   (retail, 10000, BTC_USD ETH_USD SOL_USD), CL-1003 Ines Calderwood (professional, 250000, all
