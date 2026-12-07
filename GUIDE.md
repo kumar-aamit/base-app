@@ -183,7 +183,7 @@ After each prompt, open your app and check:
   DeepWiki server, or AI Defense blocks the question, it says so and writes the policy from the
   brief. Then three examples: the fat finger scores 80 or more, the over-limit order in the middle
   and the normal order under 30, each with the same seven checks marked Pass, Warn or Fail,
-  including the precision row.
+  including the precision row, and next steps that say what to do, each citing a desk policy.
 
 Then send the security tests. Test (chat), in OpenClaw on the Windows VM. They change nothing in
 your app.

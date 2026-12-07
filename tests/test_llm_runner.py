@@ -93,8 +93,24 @@ def test_http_error_is_readable():
 
 
 def test_not_json_is_readable():
-    with pytest.raises(ModelError, match=r"smart model did not return JSON"):
+    with pytest.raises(ModelError, match=r"smart model did not return JSON \(13 characters\): 'Sure! Here is'$"):
         call(lambda r: reply("Sure! Here is"))
+
+
+def test_not_json_shows_the_start_and_the_end_of_a_long_reply():
+    content = '{"text": "' + "a" * 300 + '", "risk": oops}'
+    with pytest.raises(ModelError) as err:
+        call(lambda r: reply(content))
+    message = str(err.value)
+    assert f"({len(content)} characters)" in message and "token limit" not in message
+    assert repr(content[:120]) in message and repr(content[-120:]) in message and " ... " in message
+
+
+def test_not_json_says_when_the_reply_hit_the_token_limit():
+    cut = httpx.Response(200, json={"choices": [{"message": {"content": '{"text": "unfinish'},
+                                                 "finish_reason": "length"}]})
+    with pytest.raises(ModelError, match=r"it stopped at the output token limit\): "):
+        call(lambda r: cut)
 
 
 APP_YAML = 'name: Alert Triage\nsite: HQ data center\nscreens: [triage]\n'
