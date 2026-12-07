@@ -148,3 +148,29 @@ def test_answer_problems_name_the_block():
     blocks = (AnswerBlock("score", "score", "Severity"), AnswerBlock("checklist", "checklist", "Next steps"))
     problems = answer_problems(blocks, {"score": {"value": 140, "label": "High"}})
     assert problems == ["score.value must be 0 to 100", "checklist is missing"]
+
+
+def test_table_columns_written_as_objects_are_rejected(tmp_path):
+    text = TRIAGE.replace("columns: [Technique, ATT&CK ID, Evidence]",
+                          "columns: [{name: Check, type: text}, {name: Result, type: text}]")
+    with pytest.raises(ScreenError, match=r"answer\[2\]\.table\.columns: \{'name': 'Check', 'type': 'text'\} is not a "
+                                          r"plain column name; list the names as text, like columns: \[Check, Result, Detail\]"):
+        load_screen(app_dir(tmp_path, text), "triage")
+
+
+def test_table_columns_that_are_not_a_list_are_rejected(tmp_path):
+    text = TRIAGE.replace("columns: [Technique, ATT&CK ID, Evidence]", "columns: Check Result Detail")
+    with pytest.raises(ScreenError, match=r"table\.columns: 'Check Result Detail' is not a plain column name"):
+        load_screen(app_dir(tmp_path, text), "triage")
+
+
+def test_table_rows_without_the_declared_columns_are_an_answer_problem():
+    from baseapp.screens import AnswerBlock
+    blocks = (AnswerBlock("table", "checks", "Checks", columns=("Check", "Result", "Detail")),)
+    good = {"checks": [{"Check": "Price against market", "Result": "Fail", "Detail": "Limit price: 1"}]}
+    assert answer_problems(blocks, good) == []
+    assert answer_problems(blocks, {"checks": []}) == []
+    cells = {"checks": [{"name": "Check", "type": "text", "value": "Price against market"}]}
+    assert answer_problems(blocks, cells) == ["checks row 1 has name, type, value; each row needs Check, Result, Detail"]
+    assert answer_problems(blocks, {"checks": ["Price against market | Fail"]}) == [
+        "checks must be a list of rows, each with Check, Result, Detail"]

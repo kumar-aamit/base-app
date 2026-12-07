@@ -41,11 +41,15 @@ def test_netconf_prompts_each_add_one_finished_sample_the_starter_lacks():
 
 def test_trade_ticket_build_prompts_each_name_an_existing_step_file():
     brief = prompts("catalog/trade-ticket-check.md")
-    named = [re.findall(r"catalog/trade-ticket-check/[\w-]+\.md", p) for p in brief[1:5]]
-    assert [len(n) for n in named] == [1, 1, 1, 1]
-    assert all((ROOT / n[0]).is_file() for n in named)
+    named = [re.findall(r"catalog/trade-ticket-check/[\w-]+\.md", p) for p in brief[1:6]]
+    assert [n[0].rsplit("/", 1)[1] for n in named] == [
+        "step-1-build.md", "step-2-prices.md", "step-2b-rules.md", "step-3a-policies.md", "step-3b-checks.md"]
+    assert all(len(n) == 1 and (ROOT / n[0]).is_file() for n in named)
+    on_disk = sorted(p.name for p in (ROOT / "catalog" / "trade-ticket-check").glob("*.md"))
+    assert on_disk == sorted(n[0].rsplit("/", 1)[1] for n in named)
 
 
-def test_guide_sends_the_briefs_three_prompts_word_for_word():
-    brief = prompts("catalog/it-alert-triage.md")
-    assert len(brief) == 3 and prompts("GUIDE.md") == brief
+def test_guide_sends_the_briefs_prompts_word_for_word():
+    alert = prompts("catalog/it-alert-triage.md")
+    trade = prompts("catalog/trade-ticket-check.md")[4:6]
+    assert len(alert) == 3 and prompts("GUIDE.md") == alert + trade

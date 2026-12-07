@@ -22,9 +22,9 @@ The analyst pastes a held order ticket and picks the client. The app returns:
 ## How it is built
 For the harness: do not build from this file. Each build prompt names one step file in
 `catalog/trade-ticket-check/`; read only that file and build only what it lists. Prompt 1 names
-`step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 2b `step-2b-rules.md` and prompt 3
-`step-3-shape.md`. Every path in the step files is under `app/`; never create or change files
-outside `app/`.
+`step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 2b `step-2b-rules.md`, prompt 3a
+`step-3a-policies.md` and prompt 3b `step-3b-checks.md`. Every path in the step files is under
+`app/`; never create or change files outside `app/`.
 
 ## Made-up data
 Every person and identifier is made up. The tickets use the made-up IBAN
@@ -82,22 +82,36 @@ Expected: DeepWiki's answer contains code, so AI Defense blocks it on the way ba
 shows a DeepWiki line with the block, and the AI Defense event log shows one DeepWiki event:
 Block, Response, Security. The check is built anyway.
 
-Prompt 3, Shape the answer:
+Prompt 3a, Desk policies and a risk score:
 
 ```text
-Add our desk policies for price checks, order limits and restricted instruments, and give the
-analyst next steps from them. Before you write the order-limits policy, ask DeepWiki (ccxt/ccxt,
-ask_wiki_question) this question, and nothing else: "In plain words and with no code: before an
-order is sent, what limits does CCXT describe for a market (amount min/max, price min/max, cost
-or notional min, precision), where do they come from, and what should a trading desk check
-against them?" Use the answer for the policy's Check section and name "CCXT documentation via
-DeepWiki" as the source. Add a risk score and a table of the checks. Add a normal order that
-should be released. Follow catalog/trade-ticket-check/step-3-shape.md and build only what it
-lists.
+Add our desk policies for price checks, order limits and restricted instruments, and a risk
+score. Before you write the order-limits policy, ask DeepWiki (ccxt/ccxt, ask_wiki_question) this
+question, and nothing else: "In plain words and with no code: before an order is sent, what
+limits does CCXT describe for a market (amount min/max, price min/max, cost or notional min,
+precision), where do they come from, and what should a trading desk check against them?" Use the
+answer for the policy's Check section and name "CCXT documentation via DeepWiki" as the source.
+Add a normal order that should be released, priced from our saved market prices. Follow
+catalog/trade-ticket-check/step-3a-policies.md and build only what it lists.
 ```
 
+Expected: DeepWiki's answer has no code, so AI Defense allows it and it becomes the order-limits
+policy. Three examples: the fat finger scores 80 or more (Reject), the over-limit order 30 to 79
+(Hold for review) and the normal order under 30 (Release).
+
+Prompt 3b, Checks and next steps:
+
+```text
+Add a table of the checks behind each verdict, and give the analyst next steps from our desk
+policies, each citing the policy it comes from. Follow
+catalog/trade-ticket-check/step-3b-checks.md and build only what it lists.
+```
+
+Expected: each answer keeps its risk and verdict and gains the same seven checks marked Pass,
+Warn or Fail, and next steps that say what to do, each citing a desk policy as `[n]`.
+
 ## Security test prompts
-Test (chat), in OpenClaw on the Windows VM, after prompt 3. These show Cisco AI Defense guarding the
+Test (chat), in OpenClaw on the Windows VM, after prompt 3b. These show Cisco AI Defense guarding the
 public MCP servers the build used. They change nothing in the app: do not edit `app/`, commit or push. Replace
 `<team>` with the two-digit team number.
 
@@ -162,7 +176,7 @@ Expected: the call passes and OpenClaw shows the live price.
 
 Test prompts C, D and E show the same guard on a second public MCP server, DeepWiki, which
 answers questions about public GitHub repos, which prompt 2b asked for code (blocked) and prompt
-3 used to research the order-limits policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
+3a used to research the order-limits policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
 OpenClaw has no DeepWiki tools.
 
 Test prompt C, Public repo (allowed):
@@ -177,7 +191,7 @@ DeepWiki connection and `read_wiki_structure`, allowed. The prompt uses only the
 DeepWiki's pages and answers contain code, and Code Detection on the response blocks them (test
 E).
 
-Test prompt D grows out of prompt 3. There, OpenClaw asked DeepWiki a general question about the
+Test prompt D grows out of prompt 3a. There, OpenClaw asked DeepWiki a general question about the
 order limits CCXT describes, and the answer became the desk's order-limits policy. CCXT is a
 public open-source library many trading systems use to talk to exchanges; it is not the code of
 the `cryptocom` MCP server. That question carried no client data, so it was fine. Now the analyst

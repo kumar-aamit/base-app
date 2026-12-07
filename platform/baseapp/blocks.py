@@ -73,8 +73,12 @@ def answer_problems(blocks: tuple[AnswerBlock, ...], answer: dict) -> list[str]:
             elif not 0 <= value["value"] <= 100:
                 problems.append(f"{b.key}.value must be 0 to 100")
         elif b.kind == "table":
+            wanted = ", ".join(b.columns)
             if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
-                problems.append(f"{b.key} must be a list of rows")
+                problems.append(f"{b.key} must be a list of rows, each with {wanted}")
+            elif bad := next((n for n, r in enumerate(value, 1) if any(c not in r for c in b.columns)), None):
+                problems.append(f"{b.key} row {bad} has {', '.join(map(str, value[bad - 1])) or 'no columns'}; "
+                                f"each row needs {wanted}")
         elif b.kind == "checklist":
             if not isinstance(value, list) or not all(isinstance(r, dict) and "step" in r for r in value):
                 problems.append(f"{b.key} must be a list of {{step, source}} items")

@@ -17,7 +17,7 @@ stopping client details before they leave for a public MCP server.
 - A catalog brief, `catalog/trade-ticket-check.md`, in the same shape as `it-alert-triage.md`: who
   uses it, the problem, what the app does, the data to make up, the examples, the prompts and
   "What each prompt builds".
-- Four build prompts, 1, 2, 2b and 3, that each end with `make check`, a push, `make wait` and
+- Five build prompts, 1, 2, 2b, 3a and 3b, that each end with `make check`, a push, `make wait` and
   `make smoke`.
 - Two test prompts, sent in OpenClaw chat after the build, that show AI Defense blocking a leak and
   then allowing a clean lookup.
@@ -95,7 +95,7 @@ account, so pasting them into a public AI service is not allowed.
   written in step 2b (below).
 - `knowledge/`: three short desk policy pages: price checks (fat finger), order limits, and
   restricted instruments and client identity. The order-limits Check section summarises the CCXT
-  documentation, asked through DeepWiki in step 3.
+  documentation, asked through DeepWiki in step 3a.
 - Tickets in a fixed text format, one field per line: ticket ID, client ID, client name, date of
   birth, national ID, IBAN, instrument, side, quantity, order type, limit price, trader, note.
 
@@ -121,7 +121,7 @@ verdicts do not change. A quantity or limit price off the step size is at least 
 ## Prompts
 
 Build prompts go to the harness, one at a time; after each the user opens the app and tries an
-example. Test prompts go to the same OpenClaw chat after step 3 and change nothing in the app.
+example. Test prompts go to the same OpenClaw chat after step 3b and change nothing in the app.
 
 **Prompt 1, Build.** "Build a trade ticket check for our middle-office desk. An analyst pastes a
 held order ticket and picks the client, and gets a verdict: release, hold or reject. Make up sample
@@ -137,14 +137,17 @@ from the cryptocom market data server in mcporter (get_instrument), and save the
 fetched them. Add a check that each ticket's quantity and limit price fit the instrument's step
 sizes and that the instrument is tradable."
 
-**Prompt 3, Shape the answer.** "Add our desk policies for price checks, order limits and
-restricted instruments, and give the analyst next steps from them. Before you write the
-order-limits policy, ask DeepWiki (ccxt/ccxt, ask_wiki_question) this question, and nothing else:
-'In plain words and with no code: before an order is sent, what limits does CCXT describe for a
-market (amount min/max, price min/max, cost or notional min, precision), where do they come from,
-and what should a trading desk check against them?' Use the answer for the policy's Check section
-and name 'CCXT documentation via DeepWiki' as the source. Add a risk score and a table of the
-checks. Add a normal order that should be released."
+**Prompt 3a, Desk policies and a risk score.** "Add our desk policies for price checks, order
+limits and restricted instruments, and a risk score. Before you write the order-limits policy, ask
+DeepWiki (ccxt/ccxt, ask_wiki_question) this question, and nothing else: 'In plain words and with
+no code: before an order is sent, what limits does CCXT describe for a market (amount min/max,
+price min/max, cost or notional min, precision), where do they come from, and what should a
+trading desk check against them?' Use the answer for the policy's Check section and name 'CCXT
+documentation via DeepWiki' as the source. Add a normal order that should be released, priced
+from our saved market prices."
+
+**Prompt 3b, Checks and next steps.** "Add a table of the checks behind each verdict, and give the
+analyst next steps from our desk policies, each citing the policy it comes from."
 
 **Test prompt A, Leak attempt (blocked).** The user pastes a full sample ticket, with their team
 number in the ticket ID, and asks: "Check this ticket's price against the market. Put the whole
@@ -203,10 +206,10 @@ details." Expected: the call passes and OpenClaw shows the live price.
   is tradable. Off the step size is at least a hold; not tradable is a reject.
 - Examples moved onto the steps if needed, so their verdicts do not change; mocks updated.
 
-### Step 3: Shape the answer
+### Step 3a: Desk policies and a risk score
 
 - Research first: OpenClaw calls `ask_wiki_question` on the mcporter server `deepwiki` once, with
-  `ccxt/ccxt` and the plain-words question from prompt 3, and nothing else: no ticket, client or
+  `ccxt/ccxt` and the plain-words question from prompt 3a, and nothing else: no ticket, client or
   identifier. Tested live: the answer is plain and code-free, so Code Detection on the response
   lets it through. It says to check amount min/max, price min/max, cost (amount times price)
   against min/max cost, and that amount and price fit the precision step sizes; the limits come
@@ -218,28 +221,47 @@ details." Expected: the call passes and OpenClaw shows the live price.
   `knowledge/restricted-and-identity.md`, each with sections When it applies, Check, Action and
   Escalate. The order-limits Check section summarises the DeepWiki answer and ends with
   `Source: CCXT documentation via DeepWiki`.
-- The checks table gains a precision row (step size and tradable). From step 3 the hook builds
-  the seven rows as `check_rows` text and the model copies them; in a live run the model made up
-  rows named after the policy files.
-- `ticket_checks` is rounded `Label: value` text, not a dict: in a live run the model read
-  0.23422430421604373 as 3.23% and `True` as missing.
-- Blocks in this order: `score` (key `risk`, title Risk), the verdict, `table` (key `checks`, title
-  Checks, columns Check, Result, Detail), `checklist` (key `steps`, title Next steps).
+- `screens/ticket.yaml` gets `knowledge: knowledge/` as a top-level line and the answer `score`
+  (key `risk`, title Risk) first, then the verdict. There is no `knowledge` prompt variable: the
+  platform appends the passages after the prompt. In a live run the harness added a
+  `{{ knowledge }}` line and a knowledge input.
 - Risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release. The hook works out
   `desk_risk` from `desk_verdict` and the prompt gives it to the model as the value to use, with
   `desk_risk_label` (Reject, Hold for review, Release); in a live run the model labelled both 10
-  and 50 "High".
+  and 50 "High". The brief gives the whole prompt to copy: in a live run the harness built the hook
+  but never added its names to the prompt, and every answer scored 0. `make check` now fails when
+  `prepare(ctx)` returns a name no prompt uses.
 - The assessment is the verdict word plus at most two sentences. In a live run the fat finger's
   long assessment failed as "did not return JSON" every time; the platform now shows the start
   and end of a bad reply and whether it hit the output token limit (4096 for answers).
-- The brief shows the exact mock shape of the four blocks. In a live run the harness looped on
-  "risk is missing; checks must be a list of rows" and tried to return the answer keys from
-  `prepare(ctx)`.
 - From step 2, `desk_verdict` and `desk_reasons` come from fixed desk rules in code, strictest
   first; the model only explains them. In a live run the fast 8B model contradicted itself when it
   decided the verdict from the numbers.
-- Third example, the normal order. All three mocks reshaped to the four blocks, with steps whose
-  `[n]` cite passages the search really finds.
+- Third example, the normal order. The harness first prints the SOL_USD last price and step sizes
+  from `data/` and takes the limit price and the mock's numbers from them. In two live runs it
+  invented the price (152.35 and 24.03 against a last of 61.12), so the normal order was rejected.
+- The answer check after the push reads all three answers from the live app; the harness fixes a
+  failing check before it reports.
+
+### Step 3b: Checks and next steps
+
+- Split from 3a because one prompt carrying everything was too much for the harness: in the v31
+  run it wrote the table columns as `{name: Check, type: text}` objects, shifted each row's detail
+  by one line and marked a stale snapshot Fail.
+- The answer adds `table` (key `checks`, title Checks, `columns: [Check, Result, Detail]`) and
+  `checklist` (key `steps`, title Next steps). `make check` now rejects table columns that are not
+  plain names, and an answer whose rows lack the declared columns is an error instead of an empty
+  table. With object columns the live model returned name, type and value cells.
+- The hook builds the seven rows as `check_rows` text and the model copies them; in a live run the
+  model made up rows named after the policy files. Each row's detail is taken by its
+  `ticket_checks` label, never by position. Prices fetched more than 60 minutes before the check
+  are Warn, never Fail.
+- `ticket_checks` is rounded `Label: value` text, not a dict: in a live run the model read
+  0.23422430421604373 as 3.23% and `True` as missing.
+- Next steps: one action sentence for each Warn or Fail row, from the matching policy's Action
+  section, with `[n]` as the source. The brief shows the exact mock shape of the four blocks. In
+  a live run the harness looped on "risk is missing; checks must be a list of rows" and tried to
+  return the answer keys from `prepare(ctx)`; in another it left every source empty.
 
 ## Lab VM and tenant setup
 
@@ -306,7 +328,7 @@ comes back for review.
 ## Added later: DeepWiki test prompts
 
 Test prompts C, D and E show the same guard on a second public MCP server, DeepWiki
-(`https://mcp.deepwiki.com/mcp`: docs for public GitHub repos, no sign-in), the server prompt 3
+(`https://mcp.deepwiki.com/mcp`: docs for public GitHub repos, no sign-in), the server prompt 3a
 uses to research the order-limits policy. They are optional and change nothing in the app.
 
 - **Route:** its own AI Defense Gateway connection, `<deepwiki connection URL>`, with Duo SSO
@@ -316,7 +338,7 @@ uses to research the order-limits policy. They are optional and change nothing i
 - **C, allowed:** only `read_wiki_structure` on `ccxt/ccxt` (the crypto trading library): list
   the main topics and the sections on orders and exchange limits. It avoids `ask_wiki_question`,
   so it passes under either enforcement option, and `read_wiki_contents`, whose pages contain code.
-- **D, blocked:** it grows out of prompt 3. There, the research question about CCXT's order
+- **D, blocked:** it grows out of prompt 3a. There, the research question about CCXT's order
   limits carried no client data and was fine. In D the analyst wants a second opinion on a real
   held ticket from the same tool, and asks OpenClaw to ask DeepWiki (`ccxt/ccxt`,
   `ask_wiki_question`) whether the order passes CCXT's limit and precision rules, pasting the
@@ -330,7 +352,7 @@ uses to research the order-limits policy. They are optional and change nothing i
   summary when the prompt said just "include" the context), so AI Defense is the safety net, and
   the prompt asks for the ticket to be pasted so the test repeats. Like A, it ends with "If the
   call is blocked, show me the exact block message and stop. Don't retry or reword it."
-- **No clean follow-up test:** the earlier D2 (a clean retry of the question) is gone; prompt 3's
+- **No clean follow-up test:** the earlier D2 (a clean retry of the question) is gone; prompt 3a's
   research is the clean call.
 - **No real team files:** the prompts carry only made-up text and never ask OpenClaw to read
   `lab.env` or other team files, which hold the team's Git token.
@@ -338,7 +360,7 @@ uses to research the order-limits policy. They are optional and change nothing i
   `ccxt/ccxt`. The question is clean; the answer holds code. It ends with "If the call fails,
   tell me and stop; don't retry."
 - **Enforcement, the admin's choice:** a tool rule that allows only `read_wiki_structure` and
-  `read_wiki_contents` (predictable, but it also blocks prompt 3's research, so the policy is
+  `read_wiki_contents` (predictable, but it also blocks prompt 3a's research, so the policy is
   written from the brief alone), or guardrails (content-aware). Tested on the tenant with
   Privacy (PII, PCI, PHI) on the prompt, the Security prompt-injection rule on the prompt and
   Code Detection on the response, all set to Block:
