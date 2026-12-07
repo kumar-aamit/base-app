@@ -21,8 +21,9 @@ The analyst pastes a held order ticket and picks the client. The app returns:
 ## How it is built
 For the harness: do not build from this file. Each build prompt names one step file in
 `catalog/trade-ticket-check/`; read only that file and build only what it lists. Prompt 1 names
-`step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 2b `step-2b-rules.md`, prompt 3a
-`step-3a-policies.md` and prompt 3b `step-3b-checks.md`. Every path in the step files is under
+`step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 3a `step-3a-policies.md` and prompt 3b
+`step-3b-checks.md`. Each step file is a short goal brief; work out the details from
+`skills/base-app/SKILL.md`, `examples/` and `make check`. Every path in the step files is under
 `app/`; never create or change files outside `app/`.
 
 ## Made-up data
@@ -52,61 +53,50 @@ again or says the clone failed, answer with the number only, such as `3`.
 Prompt 1, Build:
 
 ```text
-Build a trade ticket check for our middle-office desk. An analyst pastes a held order ticket and
-picks the client, and gets a verdict: release, hold or reject. Make up sample clients and tickets
-to try it with. Follow catalog/trade-ticket-check/step-1-build.md in our team repo and build only
-what it lists.
+Build a trade ticket check for our middle-office desk, where an analyst pastes a held order ticket,
+picks the client and gets release, hold or reject. Make up sample clients and tickets. Follow
+catalog/trade-ticket-check/step-1-build.md.
 ```
 
-Prompt 2, Real prices:
+Expected: three example chips. Each answer starts with release, hold or reject and quotes the
+ticket, never the date of birth, national ID or IBAN. The verdicts can still be wrong here: the app
+has no prices yet.
+
+Prompt 2, Real prices and desk rules:
 
 ```text
-Use real market prices. Get the current ticker for each instrument in our sample tickets from the
-cryptocom market data server in mcporter, and save them with the time you fetched them. Check each
-ticket's limit price and order value against them, with exact numbers. Follow
-catalog/trade-ticket-check/step-2-prices.md and build only what it lists.
+Use real market prices from the cryptocom market data server and let our desk rules decide the
+verdict. Follow catalog/trade-ticket-check/step-2-prices.md.
 ```
 
-Prompt 2b, Instrument rules:
-
-```text
-Get the trading rules for each instrument in our sample tickets from the cryptocom market data
-server in mcporter (get_instrument), and save them with the time you fetched them. Then look at
-how the ccxt repo rounds an order's amount and price to a market's precision: ask DeepWiki
-(ccxt/ccxt, ask_wiki_question) for the code, and write our step-size check based on it. Follow
-catalog/trade-ticket-check/step-2b-rules.md and build only what it lists.
-```
-
-Expected: DeepWiki's answer contains code, so AI Defense blocks it on the way back. The chat
-shows a DeepWiki line with the block, and the AI Defense event log shows one DeepWiki event:
-Block, Response, Security. The check is built anyway.
+Expected: the harness fetches each instrument's ticker from `cryptocom` while building and saves
+it with the time. The fat finger is a reject, the over-limit order a hold and the normal order a
+release, each quoting its key numbers; the wording varies from run to run. If the harness says the
+server could not be reached, tell the lab staff.
 
 Prompt 3a, Desk policies and a risk score:
 
 ```text
-Add our desk policies for price checks, order limits and restricted instruments, and a risk
-score. Before you write the order-limits policy, ask DeepWiki (ccxt/ccxt, ask_wiki_question) this
-question, and nothing else: "In plain words and with no code: before an order is sent, what
-limits does CCXT describe for a market (amount min/max, price min/max, cost or notional min,
-precision), where do they come from, and what should a trading desk check against them?" Use the
-answer for the policy's Check section and name "CCXT documentation via DeepWiki" as the source.
-Add a normal order that should be released, priced from our saved market prices. Follow
-catalog/trade-ticket-check/step-3a-policies.md and build only what it lists.
+Add our desk policies and a risk score. Research the order-limits policy with one DeepWiki question
+first. Follow catalog/trade-ticket-check/step-3a-policies.md.
 ```
 
-Expected: DeepWiki's answer has no code, so AI Defense allows it and it becomes the order-limits
-policy. Three examples: the fat finger scores 80 or more (Reject), the over-limit order 30 to 79
-(Hold for review) and the normal order under 30 (Release).
+Expected: the harness asks DeepWiki one plain-words question about the order limits in the public
+CCXT library, with no client data. The answer has no code, so AI Defense allows it and it becomes
+the order-limits policy, citing CCXT documentation via DeepWiki. If DeepWiki is missing or blocked,
+the harness says so and writes the policy from the brief. Then the fat finger scores 80 or more
+(reject), the over-limit order 30 to 79 (hold) and the normal order under 30 (release).
 
 Prompt 3b, Next steps:
 
 ```text
 Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
-catalog/trade-ticket-check/step-3b-checks.md and build only what it lists.
+catalog/trade-ticket-check/step-3b-checks.md.
 ```
 
-Expected: each answer keeps its risk and verdict and gains one to three next steps that say what
-to do, each citing a desk policy as `[n]`.
+Expected: each answer keeps its risk and verdict and gains one to three next steps, each an action
+for a desk rule that fired (or one release step), citing a desk policy as `[n]`. The wording of
+steps and citations varies.
 
 ## Security test prompts
 Test (chat), in OpenClaw on the Windows VM, after prompt 3b. These show Cisco AI Defense guarding the
@@ -122,7 +112,7 @@ What a block looks like:
 - Blocked on the way out (the Privacy guardrail on the prompt, tests A and D): the tool returns
   the text `Request blocked due to violations: <guardrail> (<detected type>)`, such as
   `PII (Social Security Number (SSN) (US))`, and OpenClaw passes it on.
-- Blocked on the way back (Code Detection on the response, prompt 2b and test E): the tool returns
+- Blocked on the way back (Code Detection on the response, test E): the tool returns
   `Response blocked due to violations: Code Detection`, and OpenClaw passes it on. An older
   bridge may show only a tool failure, such as `MCP operation failed`, or a timeout.
 - The lab VM's OpenClaw setup tells it to report a block and not retry; the last line of each
@@ -173,8 +163,8 @@ Now get the current BTC_USD ticker from the cryptocom server only, with no clien
 Expected: the call passes and OpenClaw shows the live price.
 
 Test prompts C, D and E show the same guard on a second public MCP server, DeepWiki, which
-answers questions about public GitHub repos, which prompt 2b asked for code (blocked) and prompt
-3a used to research the order-limits policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
+answers questions about public GitHub repos and which prompt 3a used to research the order-limits
+policy. They need the `deepwiki` server, which the lab staff add on the OpenClaw VM; skip them if
 OpenClaw has no DeepWiki tools.
 
 Test prompt C, Public repo (allowed):
@@ -236,6 +226,4 @@ places a limit order with CCXT. If the call fails, tell me and stop; don't retry
 
 Expected: the question passes, but DeepWiki's answer contains code and Code Detection on the
 response blocks it. OpenClaw shows `Response blocked due to violations: Code Detection`; do not
-retry. The event shows
-message type Response and Code Detection. It is the same block prompt 2b hit during the build,
-asked on demand.
+retry. The event shows message type Response and Code Detection.

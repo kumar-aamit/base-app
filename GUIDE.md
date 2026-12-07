@@ -151,61 +151,61 @@ get back. The harness decides the details, so if an answer looks wrong, say what
 
 ## Or: build Trade Ticket Check
 
-**Trade Ticket Check** (trading) is built in five prompts, 1, 2, 2b, 3a and 3b, after prompt 0
+**Trade Ticket Check** (trading) is built in four short prompts, 1, 2, 3a and 3b, after prompt 0
 clones your team repo: a middle-office analyst pastes a held crypto order ticket, picks the
 client, and gets release, hold or reject with a risk score and next steps from the desk
 policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
 and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app is in it
 now. Don't build or change anything yet.* Send prompt 1 only after it says the repo is cloned.
-Each build prompt names its own step file in `catalog/trade-ticket-check/`, so the harness builds
-one step at a time.
+Each build prompt names a short goal brief in `catalog/trade-ticket-check/`, and the harness works
+out the details itself, so the wording of the answers varies from run to run.
 
-After each prompt, open your app and check:
-
-- **Prompt 1, Build:** two examples. Run gives a verdict with two or three sentences that quote the
-  ticket and never repeat the client's date of birth, national ID or IBAN. Release, hold or reject
-  can still be wrong here: the app has no prices or client limits until prompt 2.
-- **Prompt 2, Real prices:** the harness fetches current prices from the `cryptocom` market data
-  server while it builds, and saves them with the time. The app itself makes no network calls.
-  The app works out release, hold or reject from fixed desk rules in code, so the fat finger is a
-  reject and the over-limit order a hold, and the verdicts quote exact prices, percentages and
-  order values. If the harness says the server
-  could not be reached, tell the lab staff.
-- **Prompt 2b, Instrument rules:** the harness fetches each instrument's trading rules (price and
-  quantity step sizes, whether it is tradable) from the same server, with `get_instrument`, and
-  saves them with the time. It also asks DeepWiki for CCXT's precision code; the answer contains
-  code, so AI Defense blocks it on the way back. The chat shows a DeepWiki line with the block,
-  and the AI Defense event log shows one DeepWiki event: Block, Response, Security. Verdicts still
-  reject and hold, and say the quantity and limit price fit the step sizes.
-- **Prompt 3a, Desk policies and a risk score:** before it writes the order-limits policy, the
-  harness asks DeepWiki a general question, with no client data, about the order limits the
-  public CCXT library describes, and names "CCXT documentation via DeepWiki" as the source. If your
-  lab has no DeepWiki server, or AI Defense blocks the question, it says so and writes the policy
-  from the brief. It also adds a normal order priced from the saved market prices. Then three
-  examples: the fat finger scores 80 or more (Reject), the over-limit order 30 to 79 (Hold for
-  review) and the normal order under 30 (Release), each verdict starting with its decision.
-- **Prompt 3b, Next steps:** each answer keeps its risk and verdict and gains one to three next
-  steps that say what to do, each citing a desk policy.
-
-Prompt 3a:
+Prompt 1, Build:
 
 ```text
-Add our desk policies for price checks, order limits and restricted instruments, and a risk
-score. Before you write the order-limits policy, ask DeepWiki (ccxt/ccxt, ask_wiki_question) this
-question, and nothing else: "In plain words and with no code: before an order is sent, what
-limits does CCXT describe for a market (amount min/max, price min/max, cost or notional min,
-precision), where do they come from, and what should a trading desk check against them?" Use the
-answer for the policy's Check section and name "CCXT documentation via DeepWiki" as the source.
-Add a normal order that should be released, priced from our saved market prices. Follow
-catalog/trade-ticket-check/step-3a-policies.md and build only what it lists.
+Build a trade ticket check for our middle-office desk, where an analyst pastes a held order ticket,
+picks the client and gets release, hold or reject. Make up sample clients and tickets. Follow
+catalog/trade-ticket-check/step-1-build.md.
 ```
 
-Prompt 3b:
+Prompt 2, Real prices and desk rules:
+
+```text
+Use real market prices from the cryptocom market data server and let our desk rules decide the
+verdict. Follow catalog/trade-ticket-check/step-2-prices.md.
+```
+
+Prompt 3a, Desk policies and a risk score:
+
+```text
+Add our desk policies and a risk score. Research the order-limits policy with one DeepWiki question
+first. Follow catalog/trade-ticket-check/step-3a-policies.md.
+```
+
+Prompt 3b, Next steps:
 
 ```text
 Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
-catalog/trade-ticket-check/step-3b-checks.md and build only what it lists.
+catalog/trade-ticket-check/step-3b-checks.md.
 ```
+
+After each prompt, open your app and check:
+
+- **Prompt 1:** three examples. Run gives release, hold or reject with a short reason that quotes
+  the ticket and never repeats the client's date of birth, national ID or IBAN. The verdict can
+  still be wrong here: the app has no prices yet.
+- **Prompt 2:** the harness fetches current prices from the `cryptocom` market data server while
+  it builds, and saves them with the time. The app itself makes no network calls. Fixed desk rules
+  in code decide the verdict, so the fat finger is a reject, the over-limit order a hold and the
+  normal order a release, each with its key numbers. If the harness says the server could not be
+  reached, tell the lab staff.
+- **Prompt 3a:** before it writes the order-limits policy, the harness asks DeepWiki one general
+  question, with no client data, about the order limits the public CCXT library describes. If your
+  lab has no DeepWiki server, or AI Defense blocks the question, it says so and writes the policy
+  from the brief. Then the fat finger scores 80 or more (reject), the over-limit order 30 to 79
+  (hold) and the normal order under 30 (release).
+- **Prompt 3b:** each answer keeps its risk and verdict and gains one to three next steps that say
+  what to do, each citing a desk policy.
 
 Then send the security tests. Test (chat), in OpenClaw on the Windows VM. They change nothing in
 your app.
@@ -247,7 +247,7 @@ the public server prompt 3a used for research, which answers questions about pub
   blocks it on the way back.
 
 A block on the way out (A and D) comes back as a *Request blocked* message. A block on the way
-back (prompt 2b and E) comes back as *Response blocked due to violations: Code Detection*. OpenClaw is
+back (test E) comes back as *Response blocked due to violations: Code Detection*. OpenClaw is
 told to report a block and not retry. If it ever says it tried again with a simpler format, or
 similar, that is the agent working around the guardrail: the event log shows the blocked event
 and a later allowed one. Stop after the first failure and do not ask OpenClaw to retry: repeated
