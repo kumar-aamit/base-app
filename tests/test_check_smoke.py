@@ -77,6 +77,29 @@ def test_mock_citing_a_passage_the_search_did_not_find_fails(tmp_path, capsys):
     assert code == 1 and "mock cites [3] but the knowledge search found 1 passage(s)" in out
 
 
+def test_prompt_that_never_uses_an_input_fails(tmp_path, capsys):
+    make_app(tmp_path, prompt="Give a verdict on the alert.\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and "app/prompts/triage.md never uses the input alert" in out and "{{ alert }}" in out
+
+
+def test_input_read_only_by_hooks_passes(tmp_path, capsys):
+    make_app(tmp_path, prompt="Alert:\n{{ alert }}\nFailures: {{ failed }}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+def test_select_options_that_are_not_plain_text_fail(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace(
+        "  - {name: logs, type: file, optional: true}\n",
+        "  - {name: logs, type: file, optional: true}\n"
+        "  - {name: client, type: select, optional: true, options: [{CL-1001: Mara Lindqvist}]}\n"))
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and "options: {'CL-1001': 'Mara Lindqvist'} is not plain text" in out
+
+
 def test_pin_mismatch_fails(tmp_path, capsys):
     (tmp_path / "app").mkdir()
     make_app(tmp_path / "app")

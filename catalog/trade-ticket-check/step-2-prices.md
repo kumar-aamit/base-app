@@ -28,8 +28,10 @@ other step files. End with `make check` passing, a push, `make wait` and `make s
   order value in US dollars (quantity times the limit price, or the last price for a market order)
   against the client's maximum, as a multiple; and whether the instrument is restricted or not
   allowed for the client.
-- The prompt shows `ticket_checks` and says these numbers are exact; use them as they are, with the
-  snapshot time.
+- The prompt keeps the ticket, the client, the `Assessment:` part and the identity rule, and adds
+  `{{ ticket_checks }}` before `Assessment:`, saying these numbers are exact; use them as they are,
+  with the snapshot time. The assessment quotes the limit price, the reference price, the percent
+  between them and the order value against the client's maximum.
 - Both mocks updated with the real numbers.
 
 ## Not in this step

@@ -165,9 +165,11 @@ details." Expected: the call passes and OpenClaw shows the live price.
   `Trading desk, on-site`, screens `[ticket]`.
 - `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs: `ticket`
   (textarea, "Paste the order ticket"), `client` (optional select, "Client", options from
-  `data/clients.csv`). Answer: one `text` block, key `verdict`, title Verdict.
-- `prompts/ticket.md`: release, hold or reject, then two or three sentences why, quoting the ticket
-  fields that matter. Never repeat the date of birth, national ID or IBAN in the answer.
+  `data/clients.csv`). Answer: one `text` block, key `assessment`, title Verdict (a key named
+  verdict gets a one-word answer from the fast model).
+- `prompts/ticket.md`: the ticket (`{{ ticket }}`), the picked client (`{{ client }}`), then release,
+  hold or reject, then two or three sentences why, quoting the ticket fields that matter. Never
+  repeat the date of birth, national ID or IBAN in the answer.
 - `data/clients.csv` and the first two example tickets, with mock answers. Prices in the mocks
   are placeholders until step 2.
 

@@ -8,6 +8,8 @@ import warnings
 from pathlib import Path
 
 warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient`")
+import jinja2  # noqa: E402
+import jinja2.meta  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from .appspec import AppSpecError
@@ -67,6 +69,30 @@ def hook_imports(app_dir: Path) -> list[str]:
             if top not in sys.stdlib_module_names:
                 problems.append(f"app/hooks.py line {node.lineno}: {top} is not in the Python standard library; "
                                 f"hooks.py can only use the standard library")
+    return problems
+
+
+def hook_strings(app_dir: Path) -> set[str]:
+    path = app_dir / "hooks.py"
+    if not path.is_file():
+        return set()
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+def unused_inputs(app_dir: Path, rt) -> list[str]:
+    in_hooks = hook_strings(app_dir)
+    problems = []
+    for name, screen in rt.screens.items():
+        try:
+            source = rt.prompts.loader.get_source(rt.prompts, f"{name}.md")[0]
+            used = jinja2.meta.find_undeclared_variables(rt.prompts.parse(source))
+        except jinja2.TemplateError:
+            continue
+        for spec in screen.inputs:
+            if spec.name not in used and spec.name not in in_hooks:
+                problems.append(f"app/prompts/{name}.md never uses the input {spec.name}, so the model never "
+                                f"sees it; add {{{{ {spec.name} }}}} to the prompt")
     return problems
 
 
@@ -131,6 +157,8 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
         fail(str(exc))
         return finish(failures)
     ok(f"app.yaml and {len(rt.screens)} screen file(s) load")
+    for problem in unused_inputs(app_dir, rt):
+        fail(problem)
 
     ratio = contrast_with_white(rt.spec.brand)
     if ratio >= WHITE_TEXT_MIN:

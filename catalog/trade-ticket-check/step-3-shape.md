@@ -34,7 +34,8 @@ with `make check` passing, a push, `make wait` and `make smoke`.
     list is held; the ticket's name must match the client record; never copy identifiers into
     notes.
 - The screen gets `knowledge: knowledge/`.
-- Blocks in this order: `score` (key `risk`, title Risk, `higher: worse`), the verdict, `table`
+- Blocks in this order: `score` (key `risk`, title Risk, `higher: worse`), the `assessment` text
+  block (title Verdict), `table`
   (key `checks`, title Checks, columns Check, Result, Detail), `checklist` (key `steps`, title
   Next steps).
 - The prompt adds the risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release.
