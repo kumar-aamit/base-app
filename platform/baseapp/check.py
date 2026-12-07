@@ -81,14 +81,52 @@ def hook_strings(app_dir: Path) -> set[str]:
     return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
 
 
+def prompt_variables(rt, name: str) -> set[str] | None:
+    try:
+        source = rt.prompts.loader.get_source(rt.prompts, f"{name}.md")[0]
+        return jinja2.meta.find_undeclared_variables(rt.prompts.parse(source))
+    except jinja2.TemplateError:
+        return None
+
+
+def prepare_keys(app_dir: Path) -> list[str]:
+    """The string keys of the dict literals prepare(ctx) returns; a return of anything else is skipped."""
+    path = app_dir / "hooks.py"
+    if not path.is_file():
+        return []
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    keys = []
+    for fn in tree.body:
+        if not (isinstance(fn, ast.FunctionDef) and fn.name == "prepare"):
+            continue
+        nodes = list(ast.iter_child_nodes(fn))
+        while nodes:
+            node = nodes.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                continue
+            if isinstance(node, ast.Return) and isinstance(node.value, ast.Dict):
+                keys += [k.value for k in node.value.keys
+                         if isinstance(k, ast.Constant) and isinstance(k.value, str) and k.value not in keys]
+            nodes.extend(ast.iter_child_nodes(node))
+    return sorted(keys)
+
+
+def unused_hook_keys(app_dir: Path, rt) -> list[str]:
+    used = [prompt_variables(rt, name) for name in rt.screens]
+    if not used or any(u is None for u in used):
+        return []
+    prompts = " or ".join(f"app/prompts/{name}.md" for name in rt.screens)
+    return [f"app/hooks.py returns {key} but {prompts} never uses it, so the model never sees it; "
+            f"add {{{{ {key} }}}} to the prompt"
+            for key in prepare_keys(app_dir) if not any(key in u for u in used)]
+
+
 def unused_inputs(app_dir: Path, rt) -> list[str]:
     in_hooks = hook_strings(app_dir)
     problems = []
     for name, screen in rt.screens.items():
-        try:
-            source = rt.prompts.loader.get_source(rt.prompts, f"{name}.md")[0]
-            used = jinja2.meta.find_undeclared_variables(rt.prompts.parse(source))
-        except jinja2.TemplateError:
+        used = prompt_variables(rt, name)
+        if used is None:
             continue
         for spec in screen.inputs:
             if spec.name not in used and spec.name not in in_hooks:
@@ -166,7 +204,7 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
         fail(str(exc))
         return finish(failures)
     ok(f"app.yaml and {len(rt.screens)} screen file(s) load")
-    for problem in unused_inputs(app_dir, rt):
+    for problem in unused_inputs(app_dir, rt) + unused_hook_keys(app_dir, rt):
         fail(problem)
 
     ratio = contrast_with_white(rt.spec.brand)
