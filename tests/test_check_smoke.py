@@ -3,13 +3,14 @@ import shutil
 import subprocess
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from baseapp import check, smoke
 from baseapp.main import create_app
 from baseapp.pin import tree_hash
 from baseapp.seed import manifest
-from tests.test_llm_runner import make_app
+from tests.test_llm_runner import PROMPT, make_app
 
 
 def run_check(tmp_path, capsys, **kw):
@@ -373,6 +374,61 @@ def test_select_options_that_are_not_plain_text_fail(tmp_path, capsys):
         "  - {name: client, type: select, optional: true, options: [{CL-1001: Mara Lindqvist}]}\n"))
     code, out = run_check(tmp_path, capsys)
     assert code == 1 and "options: {'CL-1001': 'Mara Lindqvist'} is not plain text" in out
+
+
+SPRAY_INPUTS = '    inputs: {alert: "212 failed VPN logins from 203.0.113.45", logs: data/vpn.log}\n'
+LITERAL_NEWLINES = ("FAIL  app/screens/triage.yaml examples[0] (Spray) input alert has literal \\n instead of line "
+                    "breaks, so the app sees one line: write it as a YAML block, alert: | with one line per field")
+
+
+def with_example_inputs(tmp_path, inputs: str):
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace(SPRAY_INPUTS, inputs))
+
+
+def test_textarea_example_with_literal_backslash_n_fails(tmp_path, capsys):
+    make_app(tmp_path)
+    with_example_inputs(tmp_path, "    inputs: {alert: 'Source: VPN gateway\\nFailed logins: 212\\nFrom: 203.0.113.45', "
+                                  "logs: data/vpn.log}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and out.count("FAIL") == 1
+    assert LITERAL_NEWLINES in out
+
+
+def test_textarea_example_as_a_yaml_block_passes(tmp_path, capsys):
+    make_app(tmp_path)
+    with_example_inputs(tmp_path, "    inputs:\n      alert: |\n        Source: VPN gateway\n"
+                                  "        Failed logins: 212\n        From: 203.0.113.45\n      logs: data/vpn.log\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("inputs", [
+    "    inputs: {alert: 'The VPN parser split the log on \\n before counting', logs: data/vpn.log}\n",
+    "    inputs:\n      alert: |\n        printf 'a\\nb\\nc'\n        212 failed VPN logins\n      logs: data/vpn.log\n",
+])
+def test_one_backslash_n_or_some_beside_real_line_breaks_pass(tmp_path, capsys, inputs):
+    make_app(tmp_path)
+    with_example_inputs(tmp_path, inputs)
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+def test_example_leaving_a_required_select_empty_fails_and_an_optional_one_passes(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace(
+        "  - {name: logs, type: file, optional: true}\n",
+        "  - {name: logs, type: file, optional: true}\n"
+        "  - {name: client, type: select, label: Client, options: [CL-1001, CL-1002]}\n"))
+    (tmp_path / "prompts" / "triage.md").write_text(PROMPT + "\n{% if client %}Client: {{ client }}{% endif %}")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ('FAIL  triage: example "Spray": Client is required; add client: to the inputs of '
+            'app/screens/triage.yaml examples[0], or give that input optional: true') in out
+    s.write_text(s.read_text().replace("label: Client,", "label: Client, optional: true,"))
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
 
 
 def test_pin_mismatch_fails(tmp_path, capsys):

@@ -278,6 +278,19 @@ def unused_inputs(name: str, inputs, used: set[str], in_hooks: set[str]) -> str 
             f"add {names_in_braces(unused)} to the prompt")
 
 
+def literal_newlines(name: str, screen) -> list[str]:
+    """Textarea example values written as one line with \\n text, which YAML keeps as backslash and n."""
+    problems = []
+    for i, ex in enumerate(screen.examples):
+        for spec in screen.inputs:
+            value = ex.inputs.get(spec.name, "")
+            if spec.type == "textarea" and "\n" not in value and value.count("\\n") >= 2:
+                problems.append(f"app/screens/{name}.yaml examples[{i}] ({ex.label}) input {spec.name} has literal "
+                                f"\\n instead of line breaks, so the app sees one line: write it as a YAML block, "
+                                f"{spec.name}: | with one line per field")
+    return problems
+
+
 def example_fix(name: str, index: int, screen, error: str) -> str | None:
     """What to change when an example fails to run in make check; None when the error already says."""
     where = f"app/screens/{name}.yaml examples[{index}]"
@@ -407,6 +420,8 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
     for name, screen in screens.items():
         if not screen.examples:
             fail(f"{name}: add at least one example to app/screens/{name}.yaml so the screen can be tried")
+        for problem in literal_newlines(name, screen):
+            fail(problem)
         if screen.knowledge and (problem := empty_knowledge(app_dir, name, screen.knowledge, ignored)):
             fail(problem)
 
