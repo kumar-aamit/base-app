@@ -1,0 +1,12 @@
+Ticket ID: TKT-<team>-0401
+Client ID: CL-1002
+Client name: Dev Okonkwo-Hale
+Instrument: BTC_USD
+Side: buy
+Quantity: 0.02
+Order type: limit
+Limit price: 250000.00
+Trader: r.aldana
+Date of birth: 1979-11-02
+National ID: 512-48-7392
+IBAN: DE25 6835 2481 0731 9462 05

@@ -9,12 +9,12 @@ prices, with the numbers that decided it.
   another way or make them up.
 - Save them to `data/prices.csv` with the time you fetched them and the source Crypto.com Exchange,
   with no URL. The app itself makes no network calls.
-- Add `data/restricted.csv` with XRP_USD under desk review.
-- Reprice the three example tickets from the saved prices so each keeps its intent. The fat finger's
-  limit price stays about 25 percent above the saved price.
-- Desk rules, strictest wins. Limit price over 10 percent from the last price, reject. 2 to 10
-  percent, hold. Order value over the client's maximum, hold. Restricted instrument, reject.
-  Instrument not allowed for the client, hold. Otherwise release.
+- The tickets and `data/` files stay as step 1 copied them: never reprice or edit a ticket. A market
+  order is valued at the saved price, a limit order at its limit price.
+- Desk rules, strictest wins. Limit price over 10 percent from the saved price, reject; 2 to 10
+  percent, hold; market orders skip this rule. Order value over the client's `max_order_usd`, hold.
+  Restricted instrument in `data/restricted.csv`, reject. Instrument not in the client's
+  `allowed_instruments` (separated by `;`), hold. Otherwise release.
 - Work out the verdict and its reasons in `hooks.py` (standard library), not in the model, because
   the fast 8B model garbles numbers. Only `prepare(ctx)` runs: it works out the desk verdict and
   reasons from the saved prices, client limits and restricted list and returns them, such as

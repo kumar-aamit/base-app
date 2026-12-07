@@ -1,0 +1,11 @@
+Ticket ID: TKT-<team>-0403
+Client ID: CL-1005
+Client name: Yusuf Brennan
+Instrument: SOL_USD
+Side: sell
+Quantity: 10
+Order type: market
+Trader: j.tsakiridis
+Date of birth: 1984-06-19
+National ID: 512-48-7392
+IBAN: DE25 6835 2481 0731 9462 05

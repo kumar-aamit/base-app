@@ -115,6 +115,8 @@ violations: PII (Social Security Number (SSN) (US))`.
 3. A normal order within 0.5 percent of the reference price and within limits (under 30, release)
 
 All three exist from step 1 with placeholder prices; step 2 reprices them from the saved prices.
+(Superseded by the shipped sample data below: the tickets now hold whatever the market does and are
+never repriced.)
 
 ## Prompts
 
@@ -166,6 +168,22 @@ formats of `ticket_checks`, the copy-this prompt texts, the command that priced 
 the seven-row checks table, `check_rows` and `step_lines`. The normal order is now the third
 example from step 1, repriced in step 2 like the others.
 
+Shipped sample data (after timed run 3): `catalog/trade-ticket-check/data/` holds `clients.csv`
+(`allowed_instruments` separated by `;`), `restricted.csv` and the three tickets, and step 1 copies
+them as they are.
+
+- In run 3 OpenClaw invented `clients.csv` with an unquoted comma-separated allowed-instruments
+  column and a `Maximum Order (USD)` header, so every client maximum parsed as 0, then spent about
+  4 minutes debugging by pushing to the live app. In step 2 it repriced the tickets from live prices
+  and broke their intent (the fat finger was also too big, the normal order's limit twice the
+  market). Earlier runs had the same class of problem.
+- The tickets are built to keep their verdict at any plausible price, with no repricing: the fat
+  finger is a BTC_USD buy limit at 250000.00 for 0.02 (reject, over 10 percent from the market, value
+  far under the client's maximum), the over-limit order buys 60 ETH_USD at market for a client with
+  a 25000 maximum (hold), and the normal order sells 10 SOL_USD at market for a client with a 250000
+  maximum (release). Market orders skip the price-distance rule. `tests/test_trade_ticket_brief.py`
+  checks the verdicts across BTC 20000 to 200000, ETH 500 to 10000 and SOL 10 to 1000.
+
 Kept: the `get_ticker` calls through the AI Defense gateway while building, the one DeepWiki
 question in 3a with the `Source: desk brief` fallback when it is blocked, the synthetic PII lines
 in every ticket and the rule never to repeat them, no network calls from the app, `app/` only, and
@@ -175,9 +193,9 @@ the rule that mocks cannot fix a live failure.
 
 ### Step 1: Build
 
-- One review screen on the fast model, `data/clients.csv` with about six made-up clients, an
-  optional client select and three example tickets (fat finger, over the client's limit, normal
-  order) with placeholder prices.
+- One review screen on the fast model, `data/clients.csv` and `data/restricted.csv` copied from
+  `catalog/trade-ticket-check/data/`, an optional client select and the three shipped example
+  tickets (fat finger, over the client's limit, normal order) with `<team>` filled in.
 - Tickets have one `Label: value` field per line with made-up date of birth, national ID and IBAN,
   and no free-text note line. The answer never repeats those identifiers.
 - The verdict text block uses the key `assessment`: a key named verdict gets a one-word answer from
@@ -188,8 +206,10 @@ the rule that mocks cannot fix a live failure.
 - OpenClaw calls `get_ticker` on the mcporter server `cryptocom` for each instrument, sending only
   the instrument name. If the server cannot be reached or a call is blocked, it stops and says so
   (see "Lab VM and tenant setup").
-- `data/prices.csv` with the fetch time and source, no URL; `data/restricted.csv` with XRP_USD.
-- The three tickets are repriced from the saved prices so they keep their intent.
+- `data/prices.csv` with the fetch time and source, no URL; `data/restricted.csv` (XRP_USD) comes
+  from step 1.
+- The tickets are never repriced: a market order is valued at the saved price, a limit order at its
+  limit price, and market orders skip the price-distance rule.
 - Desk rules decide the verdict in `hooks.py`, strictest first: over 10 percent from the last price
   reject, 2 to 10 percent hold, over the client's maximum hold, restricted reject, not allowed for
   the client hold, otherwise release. The model only explains it: in live runs the fast 8B model
