@@ -58,7 +58,7 @@ fails if you do.
   ticket with hold.
 
 ## Not in this step
-`data/instruments.csv`, the precision check, `knowledge/`, the score, table and checklist, the
+`data/instruments.csv`, the precision check, `knowledge/`, the score and checklist, the
 third example. Do not call `get_instrument` or DeepWiki.
 
 ## Check after the push

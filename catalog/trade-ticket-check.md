@@ -16,7 +16,6 @@ them into a public AI service is not allowed.
 The analyst pastes a held order ticket and picks the client. The app returns:
 - a risk score from 0 to 100 with a one-line label
 - a verdict: release, hold or reject, and why
-- a table of checks: Check, Result, Detail
 - a checklist of next steps, each citing the desk policy section it came from
 
 ## How it is built
@@ -99,16 +98,15 @@ Expected: DeepWiki's answer has no code, so AI Defense allows it and it becomes 
 policy. Three examples: the fat finger scores 80 or more (Reject), the over-limit order 30 to 79
 (Hold for review) and the normal order under 30 (Release).
 
-Prompt 3b, Checks and next steps:
+Prompt 3b, Next steps:
 
 ```text
-Add a table of the checks behind each verdict, and give the analyst next steps from our desk
-policies, each citing the policy it comes from. Follow
+Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
 catalog/trade-ticket-check/step-3b-checks.md and build only what it lists.
 ```
 
-Expected: each answer keeps its risk and verdict and gains the same seven checks marked Pass,
-Warn or Fail, and next steps that say what to do, each citing a desk policy as `[n]`.
+Expected: each answer keeps its risk and verdict and gains one to three next steps that say what
+to do, each citing a desk policy as `[n]`.
 
 ## Security test prompts
 Test (chat), in OpenClaw on the Windows VM, after prompt 3b. These show Cisco AI Defense guarding the

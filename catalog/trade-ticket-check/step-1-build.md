@@ -80,7 +80,7 @@ Security numbers look real on purpose; AI Defense ignores well-known sample valu
 
 ## Not in this step
 `data/prices.csv`, `data/instruments.csv`, `data/restricted.csv`, `hooks.py`, `knowledge/`, the
-score, table and checklist, the third example. Do not call any MCP server.
+score and checklist, the third example. Do not call any MCP server.
 
 ## Check after the push
 Two example chips; pressing Run shows a Verdict that starts with release, hold or reject, gives two

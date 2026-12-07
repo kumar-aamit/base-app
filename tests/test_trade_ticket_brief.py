@@ -14,10 +14,7 @@ from baseapp import check
 BRIEFS = Path(__file__).resolve().parents[1] / "catalog" / "trade-ticket-check"
 STEP_3A, STEP_3B = BRIEFS / "step-3a-policies.md", BRIEFS / "step-3b-checks.md"
 KEYS_3A = {"ticket_checks", "desk_verdict", "desk_reasons", "desk_risk", "desk_risk_label"}
-KEYS_3B = KEYS_3A | {"check_rows", "step_lines"}
-POLICIES = {"price-checks.md", "order-limits.md", "restricted-and-identity.md"}
-ROWS = ["Price against market", "Order value against limit", "Precision (step sizes and tradable)",
-        "Instrument allowed", "Restricted list", "Client identity", "Price snapshot age"]
+KEYS_3B = KEYS_3A
 
 APP_YAML = """name: Trade Ticket Check
 mark: circle-check
@@ -35,7 +32,6 @@ HOOKS = """def prepare(ctx):
         "desk_reasons": "limit 25.0% above the reference price 46511.80",
         "desk_risk": {"reject": 90, "hold": 50, "release": 10}[verdict],
         "desk_risk_label": {"reject": "Reject", "hold": "Hold for review", "release": "Release"}[verdict],
-        CHECK_ROWS
     }
 """
 
@@ -66,35 +62,39 @@ def prompt_text(path: Path) -> str:
 def test_step_3_prompts_use_exactly_the_names_the_hook_returns(path, keys):
     used = jinja2.meta.find_undeclared_variables(jinja2.Environment().parse(prompt_text(path)))
     assert used == keys | {"site", "ticket", "client"}
-    for key in keys - KEYS_3A if path == STEP_3B else keys:
-        assert f"`{key}`" in path.read_text(encoding="utf-8")
+    if path == STEP_3A:
+        for key in keys:
+            assert f"`{key}`" in path.read_text(encoding="utf-8")
 
 
-def test_step_3b_answer_is_3a_plus_the_table_and_checklist():
+def test_step_3b_prompt_is_3a_with_three_parts_and_next_steps():
+    a, b = prompt_text(STEP_3A), prompt_text(STEP_3B)
+    head = a.replace("Answer in two parts.", "Answer in three parts.")
+    assert head != a and b.startswith(head)
+    tail = " ".join(b.removeprefix(head).split())
+    assert tail.startswith("Next steps: at most three") and tail.endswith("Write only the steps, no notes.")
+    assert "{{" not in tail
+
+
+def test_step_3b_answer_is_3a_plus_the_checklist_only():
     a = yaml.safe_load(answer_yaml(STEP_3A))["answer"]
     b = yaml.safe_load(answer_yaml(STEP_3B))["answer"]
     assert a == [{"score": {"key": "risk", "title": "Risk", "higher": "worse"}},
                  {"text": {"key": "assessment", "title": "Verdict"}}]
-    assert b == a + [{"table": {"key": "checks", "title": "Checks", "columns": ["Check", "Result", "Detail"]}},
-                     {"checklist": {"key": "steps", "title": "Next steps"}}]
-    assert "- table: {key: checks, title: Checks, columns: [Check, Result, Detail]}" in answer_yaml(STEP_3B)
-    mock = yaml.safe_load(textwrap.dedent(mock_yaml(STEP_3B)))["mock"]
-    assert [r["Check"] for r in mock["checks"]] == ROWS
-    assert all(re.fullmatch(r"\[\d+\]", s["source"]) for s in mock["steps"])
+    assert b == a + [{"checklist": {"key": "steps", "title": "Next steps"}}]
+    mock_a = yaml.safe_load(textwrap.dedent(mock_yaml(STEP_3A)))["mock"]
+    mock_b = yaml.safe_load(textwrap.dedent(mock_yaml(STEP_3B)))["mock"]
+    assert {k: v for k, v in mock_b.items() if k != "steps"} == mock_a
+    assert 1 <= len(mock_b["steps"]) <= 3
+    assert all(re.fullmatch(r"\[\d+\]", s["source"]) for s in mock_b["steps"])
 
 
-def test_step_3b_steps_come_from_the_table_and_cite_by_policy_file():
-    text = STEP_3B.read_text(encoding="utf-8")
-    table = re.findall(r"^  \| (.+?) \| (Warn|Fail) \| (.+?) \| `(.+?)` \|$", text, re.M)
-    assert {row for row, *_ in table} == set(ROWS)
-    assert {policy for *_, policy in table} == POLICIES
-    assert not [r for r in table if r[0] == "Price snapshot age" and r[1] == "Fail"]
-    mock = yaml.safe_load(textwrap.dedent(mock_yaml(STEP_3B)))["mock"]
-    fails_and_warns = [(r["Check"], r["Result"]) for r in mock["checks"] if r["Result"] != "Pass"]
-    by_row = {(row, result): step for row, result, step, _ in table}
-    assert [s["step"] for s in mock["steps"]] == [by_row[k] for k in fails_and_warns]
-    assert "`Release the order | price-checks.md`" in text
-    assert "`git rev-parse HEAD`" in text
+def test_step_3b_leaves_the_hook_alone_and_checks_the_pushed_commit():
+    text = " ".join(STEP_3B.read_text(encoding="utf-8").split())
+    assert "Do not change `hooks.py` and do not add new hook keys." in text
+    assert "`git rev-parse HEAD`" in text and "SMOKE_ALL=1 make smoke" in text
+    for gone in ("check_rows", "step_lines", "- table:"):
+        assert gone not in text
 
 
 def test_step_3a_command_prints_the_sol_usd_numbers(tmp_path):
@@ -123,15 +123,12 @@ def example(label, ticket, mock):
 {mock}"""
 
 
-@pytest.mark.parametrize("path, keys", [(STEP_3A, KEYS_3A), (STEP_3B, KEYS_3B)])
-def test_step_3_briefs_build_an_app_that_passes_make_check(tmp_path, capsys, path, keys):
+@pytest.mark.parametrize("path", [STEP_3A, STEP_3B])
+def test_step_3_briefs_build_an_app_that_passes_make_check(tmp_path, capsys, path):
     for d in ("screens", "prompts", "knowledge"):
         (tmp_path / d).mkdir()
-    rows = "\\n".join(f"{row} | Pass | ok" for row in ROWS)
     (tmp_path / "app.yaml").write_text(APP_YAML)
-    steps = '"step_lines": "Refresh the market prices before anything is released | price-checks.md",'
-    (tmp_path / "hooks.py").write_text(HOOKS.replace(
-        "CHECK_ROWS", f'"check_rows": "{rows}", {steps}' if "check_rows" in keys else ""))
+    (tmp_path / "hooks.py").write_text(HOOKS)
     (tmp_path / "prompts" / "ticket.md").write_text(prompt_text(path))
     (tmp_path / "knowledge" / "price-checks.md").write_text(
         "# Desk policy: price checks\n\n## Action\nOver 10 percent from the reference price, reject the ticket "
