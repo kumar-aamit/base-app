@@ -91,6 +91,21 @@ def test_input_read_only_by_hooks_passes(tmp_path, capsys):
     assert code == 0, out
 
 
+def test_mock_table_rows_without_the_declared_columns_fail(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text()
+                 .replace("  - checklist: {title: Next steps}\n",
+                          "  - checklist: {title: Next steps}\n"
+                          "  - table: {key: checks, title: Checks, columns: [Check, Result, Detail]}\n")
+                 .replace("      checklist:\n",
+                          "      checks:\n        - {name: Check, type: text, value: Failed logins}\n      checklist:\n"))
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ('triage: example "Spray": the answer did not fit the screen: checks row 1 has name, type, value; '
+            'each row needs Check, Result, Detail') in out
+
+
 def test_hook_key_the_prompt_never_uses_fails(tmp_path, capsys):
     make_app(tmp_path)
     (tmp_path / "hooks.py").write_text(

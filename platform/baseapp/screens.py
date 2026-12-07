@@ -128,7 +128,14 @@ def _block(raw, where: str) -> AnswerBlock:
         raise ScreenError(f'{where}: block "{kind}" is not valid; use one of {", ".join(BLOCK_KINDS)}')
     if not isinstance(opts, dict):
         raise ScreenError(f"{where}.{kind} must be a mapping like {{title: Severity}}")
-    columns = tuple(str(c) for c in opts.get("columns", ()))
+    raw_columns = opts.get("columns", ())
+    if kind == "table":
+        bad = ([raw_columns] if not isinstance(raw_columns, (list, tuple))
+               else [c for c in raw_columns if isinstance(c, (bool, dict, list)) or c is None])
+        if bad:
+            raise ScreenError(f"{where}.table.columns: {bad[0]!r} is not a plain column name; list the names "
+                              f"as text, like columns: [Check, Result, Detail]")
+    columns = tuple(str(c) for c in raw_columns)
     if kind == "table" and not columns:
         raise ScreenError(f"{where}.table needs columns, like columns: [Technique, Evidence]")
     higher = str(opts.get("higher", ""))
