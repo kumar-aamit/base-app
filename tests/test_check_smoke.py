@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 
 import httpx
@@ -153,6 +154,71 @@ def test_knowledge_outside_app_fails(tmp_path, capsys):
     s.write_text(s.read_text().replace("knowledge: knowledge", "knowledge: ../knowledge"))
     code, out = run_check(tmp_path, capsys)
     assert code == 1 and 'FAIL  app/screens/triage.yaml: knowledge: "../knowledge' in out and "uses .. to leave app/" in out
+
+
+EMPTY_KNOWLEDGE = ("FAIL  app/screens/triage.yaml has knowledge: knowledge/ but app/knowledge/ has no .md documents, "
+                   "and git does not commit an empty folder, so the live app will not load: add at least one .md "
+                   "policy or remove the knowledge line")
+
+
+def test_empty_knowledge_folder_fails_because_git_does_not_commit_it(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "knowledge" / "vpn.md").unlink()
+    (tmp_path / "knowledge" / ".DS_Store").write_bytes(b"\0")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and EMPTY_KNOWLEDGE in out.splitlines()
+
+
+def test_knowledge_folder_with_one_md_document_passes(tmp_path, capsys):
+    make_app(tmp_path)
+    assert [p.name for p in (tmp_path / "knowledge").iterdir()] == ["vpn.md"]
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+    assert "has no .md documents" not in out
+
+
+def test_knowledge_folder_with_only_a_txt_document_counts_as_documents(tmp_path):
+    make_app(tmp_path)
+    (tmp_path / "knowledge" / "vpn.md").rename(tmp_path / "knowledge" / "vpn.txt")
+    folder = (tmp_path / "knowledge").resolve()
+    assert check.empty_knowledge(tmp_path, "triage", folder, set()) is None
+
+
+def test_knowledge_folder_with_no_document_the_search_reads_names_what_it_has(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "knowledge" / "vpn.md").rename(tmp_path / "knowledge" / "vpn.pdf")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ("FAIL  app/screens/triage.yaml has knowledge: knowledge/ but app/knowledge/ has no .md documents, only "
+            "vpn.pdf, so the knowledge search finds nothing: add at least one .md policy or remove the knowledge "
+            "line") in out.splitlines()
+
+
+def git_app(tmp_path, gitignore):
+    make_app(tmp_path)
+    (tmp_path / ".gitignore").write_text(gitignore)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+
+
+def test_app_files_git_ignores_fail_with_how_to_add_them(tmp_path, capsys):
+    git_app(tmp_path, "*.log\n.DS_Store\n")
+    (tmp_path / "knowledge" / ".DS_Store").write_bytes(b"\0")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ("FAIL  app/data/vpn.log is ignored by git, so git push leaves it out and the live app will not have it: "
+            "add it anyway with git add -f app/data/vpn.log, or rename it (git check-ignore -v app/data/vpn.log "
+            "shows the rule)") in out.splitlines()
+    assert ".DS_Store" not in out
+    subprocess.run(["git", "add", "-f", "data/vpn.log"], cwd=tmp_path, check=True)
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+def test_ignored_knowledge_documents_are_reported_once_as_ignored(tmp_path, capsys):
+    git_app(tmp_path, "knowledge/*.md\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and "FAIL  app/knowledge/vpn.md is ignored by git" in out
+    assert "has no .md documents" not in out
 
 
 def test_mock_citing_a_passage_the_search_did_not_find_fails(tmp_path, capsys):
@@ -543,6 +609,37 @@ def test_smoke_reports_errors(capsys):
     out = capsys.readouterr().out
     assert "the smart model is unreachable" in out and "no answer within 150 s" in out
     assert out.endswith("\n2 examples, 0 ok, 2 failed\n")
+
+
+def test_smoke_reports_why_the_app_did_not_load_instead_of_no_screens(tmp_path, capsys):
+    settings = make_app(tmp_path)
+    shutil.rmtree(tmp_path / "knowledge")
+    tc = TestClient(create_app(settings))
+    calls = []
+
+    def fetch(method, url, body=None, timeout=None):
+        calls.append(url)
+        r = tc.request(method, url.replace("https://app.example", ""), json=body)
+        return r.status_code, r.json()
+
+    assert smoke.main(url="https://app.example", fetch=fetch, env={}) == 1
+    assert capsys.readouterr().out == (
+        "make smoke: the app did not load: app/screens/triage.yaml has knowledge: knowledge/ but app/knowledge/ is "
+        "missing: create app/knowledge/ with at least one .md document, or remove the knowledge line\n")
+    assert calls == ["https://app.example/api/version"]
+
+
+def test_smoke_joins_a_multi_line_config_error_into_one_line(capsys):
+    def fetch(method, url, body=None, timeout=None):
+        return 200, {"commit": "abc", "config_error": "app/app.yaml: name is missing\napp/screens/a.yaml is missing"}
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
+    assert capsys.readouterr().out == ("make smoke: the app did not load: app/app.yaml: name is missing; "
+                                       "app/screens/a.yaml is missing\n")
+
+
+def test_smoke_on_an_app_that_loaded_with_no_screens_says_so(capsys):
+    assert smoke.main(url="https://x", fetch=recording_fetch([], []), env={}) == 1
+    assert capsys.readouterr().out == "The app has no screens yet.\n"
 
 
 def test_api_screens_lists_examples(tmp_path):

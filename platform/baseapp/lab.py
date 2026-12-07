@@ -22,6 +22,12 @@ def fetch_json(url: str, token: str = "", insecure: bool = True, timeout: float 
         return json.load(r)
 
 
+def config_error(version) -> str:
+    """Why the app did not load, from its /api/version body, on one line; "" when it loaded."""
+    error = version.get("config_error") if isinstance(version, dict) else None
+    return "; ".join(line.strip() for line in str(error or "").splitlines() if line.strip())
+
+
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
 

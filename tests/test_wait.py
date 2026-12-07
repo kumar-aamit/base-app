@@ -131,8 +131,8 @@ def test_wait_for_run_picks_the_newest_run_for_the_commit():
 
 def test_returns_when_commit_matches():
     seen = iter([{"commit": "old"}, {"commit": "new", "version": "5"}])
-    elapsed, version = wait_for_commit("http://a", "new", interval=0, fetch=lambda u: next(seen))
-    assert elapsed >= 0 and version == "5"
+    elapsed, version, config_error = wait_for_commit("http://a", "new", interval=0, fetch=lambda u: next(seen))
+    assert elapsed >= 0 and version == "5" and config_error == ""
 
 
 def test_tolerates_unreachable_while_rolling_out():
@@ -171,6 +171,35 @@ def test_run_success_waits_for_the_new_commit_to_go_live(capsys):
                      probe=lambda u: next(seen))
     assert code == 0, out
     assert "v12 live in 17 s at https://x.example.com" in out
+
+
+KNOWLEDGE_MISSING = ("app/screens/review.yaml has knowledge: knowledge/ but app/knowledge/ is missing: create "
+                     "app/knowledge/ with at least one .md document, or remove the knowledge line")
+
+
+def test_live_commit_whose_app_did_not_load_fails_with_its_config_error(capsys):
+    code, out = main(capsys, ["running", "success"], url_var="https://x.example.com",
+                     probe=lambda u: {"commit": SHA, "version": "12", "config_error": KNOWLEDGE_MISSING})
+    assert code == 1, out
+    assert out.splitlines()[-1] == f"make wait: v12 is live at https://x.example.com but the app did not load: " \
+                                   f"{KNOWLEDGE_MISSING}"
+    assert "live in" not in out
+
+
+def test_live_commit_with_a_null_config_error_keeps_the_usual_line(capsys):
+    code, out = main(capsys, ["success"], url_var="https://x.example.com",
+                     probe=lambda u: {"commit": SHA, "config_error": None})
+    assert code == 0 and out.splitlines()[-1] == "v12 live in 0 s at https://x.example.com"
+
+
+def test_without_gitea_a_config_error_fails_and_its_problems_share_one_line(capsys):
+    error = f"{KNOWLEDGE_MISSING}\napp/prompts/review.md is missing"
+    code = wait.main(env={"APP_URL": "https://x.example.com"}, remote="", commit=SHA,
+                     probe=lambda u: {"commit": SHA, "version": "9", "config_error": error})
+    out = capsys.readouterr()
+    assert code == 1 and "live in" not in out.out
+    assert out.err.strip() == (f"make wait: v9 is live at https://x.example.com but the app did not load: "
+                               f"{KNOWLEDGE_MISSING}; app/prompts/review.md is missing")
 
 
 def test_without_gitea_the_old_commit_times_out(capsys):

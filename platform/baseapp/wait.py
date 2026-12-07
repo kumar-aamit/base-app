@@ -1,7 +1,7 @@
 """`make wait`: wait for the Gitea Actions build and deploy of HEAD, then print the version and the app URL.
 
 It first refuses to wait when app/ has uncommitted changes or HEAD is not pushed, and it reports `live` only when
-the app's /api/version serves HEAD. Without GITEA_INSTANCE_URL and GITEA_TOKEN (a laptop), it polls
+the app's /api/version serves HEAD with no config_error. Without GITEA_INSTANCE_URL and GITEA_TOKEN (a laptop), it polls
 APP_URL/api/version for the commit instead."""
 import os
 import subprocess
@@ -78,8 +78,9 @@ def wait_for_commit(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     start: float | None = None,
-) -> tuple[float, str]:
-    """Poll url/api/version until it reports commit; returns the seconds since start and the version it reports."""
+) -> tuple[float, str, str]:
+    """Poll url/api/version until it reports commit; returns the seconds since start, the version it reports and
+    its config_error on one line ("" when the app loaded)."""
     fetch = fetch or (lambda u: lab.fetch_json(u, insecure=insecure, timeout=5))
     version_url = f"{url.rstrip('/')}/api/version"
     start = clock() if start is None else start
@@ -92,7 +93,7 @@ def wait_for_commit(
             body = {}
         elapsed = clock() - start
         if is_commit(seen, commit):
-            return elapsed, str(body.get("version") or "dev")
+            return elapsed, str(body.get("version") or "dev"), lab.config_error(body)
         if elapsed >= timeout:
             if not seen:
                 raise Unreachable(f"make wait: {url} did not answer for {elapsed:.0f} s, "
@@ -193,12 +194,19 @@ def main(
         print(f"{done} at {url} (this machine cannot reach the app; open it in a browser)")
         return 0
     try:
-        elapsed, _ = wait_for_commit(url, commit, timeout=elapsed + live_timeout, fetch=probe, clock=clock,
-                                     sleep=sleep, start=clock() - elapsed)
+        elapsed, _, config_error = wait_for_commit(url, commit, timeout=elapsed + live_timeout, fetch=probe,
+                                                   clock=clock, sleep=sleep, start=clock() - elapsed)
     except TimeoutError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"v{run.get('run_number')} live in {elapsed:.0f} s at {url}")
+    return live(str(run.get("run_number")), elapsed, url, config_error)
+
+
+def live(version: str, elapsed: float, url: str, config_error: str) -> int:
+    if config_error:
+        print(f"make wait: v{version} is live at {url} but the app did not load: {config_error}", file=sys.stderr)
+        return 1
+    print(f"v{version} live in {elapsed:.0f} s at {url}")
     return 0
 
 
@@ -215,12 +223,12 @@ def poll_app(
         return 2
     print(f"waiting for {url} to serve {commit[:7]} ...", flush=True)
     try:
-        elapsed, version = wait_for_commit(url, commit, timeout=timeout, fetch=fetch, clock=clock, sleep=sleep)
+        elapsed, version, config_error = wait_for_commit(url, commit, timeout=timeout, fetch=fetch, clock=clock,
+                                                         sleep=sleep)
     except TimeoutError as exc:
         print(exc, file=sys.stderr)
         return 1
-    print(f"v{version} live in {elapsed:.0f} s at {url}")
-    return 0
+    return live(version, elapsed, url, config_error)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import dataclasses
 import logging
 import os
 import re
+import subprocess
 import sys
 import warnings
 from pathlib import Path
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from .appspec import AppSpecError, load_app_spec
 from .config import Settings
 from .hookrunner import Ctx, HookError, load_hooks
+from .knowledge import TEXT_SUFFIXES
 from .pin import tree_hash
 from .runner import prompt_env
 from .screens import ScreenError, load_screen
@@ -23,6 +25,7 @@ from .seed import outside_app
 
 URL = re.compile(r"https?://[^\s\"'<>)\]]+")
 WHITE_TEXT_MIN = 4.5
+IGNORED_SHOWN = 10
 
 
 def luminance(hex_color: str) -> float:
@@ -65,6 +68,51 @@ def external_urls(app_dir: Path) -> list[str]:
                 problems.append(f"app/{f.relative_to(app_dir).as_posix()} line {n}: {url} is an outside "
                                 f"address; the app must work with no internet, so remove it")
     return problems
+
+
+def git_ignored(app_dir: Path) -> set[Path]:
+    """Resolved paths of the files under app/ that git ignores; empty when app/ is not in a git repo."""
+    root = app_dir.resolve()
+    files = [p for p in sorted(root.rglob("*")) if p.is_file() and not {"__pycache__", ".git"} & set(p.parts)]
+    if not files:
+        return set()
+    try:
+        result = subprocess.run(["git", "check-ignore", "-z", "--stdin"], cwd=root, capture_output=True,
+                                text=True, timeout=30,
+                                input="".join(p.relative_to(root).as_posix() + "\0" for p in files))
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if result.returncode != 0:
+        return set()
+    return {root / rel for rel in result.stdout.split("\0") if rel}
+
+
+def ignored_files(app_dir: Path, ignored: set[Path]) -> list[str]:
+    """One line per file the app needs that git ignores; dotfiles like .DS_Store and .pyc files are meant to be."""
+    problems = []
+    for path in sorted(p for p in ignored if not p.name.startswith(".") and p.suffix != ".pyc"):
+        rel = f"app/{path.relative_to(app_dir.resolve()).as_posix()}"
+        problems.append(f"{rel} is ignored by git, so git push leaves it out and the live app will not have it: "
+                        f"add it anyway with git add -f {rel}, or rename it (git check-ignore -v {rel} shows the rule)")
+    if len(problems) > IGNORED_SHOWN:
+        problems = problems[:IGNORED_SHOWN] + [f"and {len(problems) - IGNORED_SHOWN} more file(s) under app/ "
+                                               f"that git ignores; add them the same way"]
+    return problems
+
+
+def empty_knowledge(app_dir: Path, name: str, folder: Path, ignored: set[Path]) -> str | None:
+    """A knowledge folder with no document the knowledge search reads; git ignored documents are reported apart."""
+    files = [p for p in sorted(folder.rglob("*")) if p.is_file()]
+    if any(p.suffix.lower() in TEXT_SUFFIXES for p in files):
+        return None
+    rel = folder.relative_to(app_dir.resolve()).as_posix()
+    head = f"app/screens/{name}.yaml has knowledge: {rel}/ but app/{rel}/ has no .md documents"
+    fix = "add at least one .md policy or remove the knowledge line"
+    kept = [p for p in files if p not in ignored and p.name != ".DS_Store"]
+    if not kept:
+        return f"{head}, and git does not commit an empty folder, so the live app will not load: {fix}"
+    others = ", ".join(p.relative_to(folder).as_posix() for p in kept)
+    return f"{head}, only {others}, so the knowledge search finds nothing: {fix}"
 
 
 def hook_imports(app_dir: Path) -> list[str]:
@@ -312,6 +360,9 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
 
     for problem in external_urls(app_dir):
         fail(problem)
+    ignored = git_ignored(app_dir)
+    for problem in ignored_files(app_dir, ignored):
+        fail(problem)
     import_problems = hook_imports(app_dir)
     for problem in import_problems:
         fail(problem)
@@ -355,6 +406,8 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
     for name, screen in screens.items():
         if not screen.examples:
             fail(f"{name}: add at least one example to app/screens/{name}.yaml so the screen can be tried")
+        if screen.knowledge and (problem := empty_knowledge(app_dir, name, screen.knowledge, ignored)):
+            fail(problem)
 
     env = prompt_env(app_dir)
     used = {}

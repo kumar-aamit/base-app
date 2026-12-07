@@ -47,11 +47,14 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
     fetch = fetch or http_fetch(insecure)
 
     try:
-        fetch("GET", f"{url}/api/version", timeout=PROBE_TIMEOUT)
+        _, version = fetch("GET", f"{url}/api/version", timeout=PROBE_TIMEOUT)
     except (httpx.HTTPError, OSError):
         print(f"skipped: {url} is not reachable from this machine. make check already ran every example "
               f"against the mock model; open the app in a browser and click an example.")
         return 0
+    if config_error := lab.config_error(version):
+        print(f"make smoke: the app did not load: {config_error}")
+        return 1
     status, screens = fetch("GET", f"{url}/api/screens", timeout=PROBE_TIMEOUT)
     if status != 200:
         print(f"FAIL  {url}/api/screens answered HTTP {status}")
