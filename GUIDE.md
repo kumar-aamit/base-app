@@ -182,7 +182,8 @@ After each prompt, open your app and check:
   library describes, and names "CCXT documentation via DeepWiki" as the source. If your lab has no
   DeepWiki server, or AI Defense blocks the question, it says so and writes the policy from the
   brief. Then three examples: the fat finger scores 80 or more, the over-limit order in the middle
-  and the normal order under 30, each with a precision row in the checks table.
+  and the normal order under 30, each with the same seven checks marked Pass, Warn or Fail,
+  including the precision row.
 
 Then send the security tests. Test (chat), in OpenClaw on the Windows VM. They change nothing in
 your app.

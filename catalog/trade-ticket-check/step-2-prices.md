@@ -30,6 +30,12 @@ other step files. End with `make check` passing, a push, `make wait` and `make s
   order value in US dollars (quantity times the limit price, or the last price for a market order)
   against the client's maximum, as a multiple; and whether the instrument is restricted or not
   allowed for the client.
+- `ticket_checks` is plain text, one `Label: value` line per check, never a dict or list: the
+  small model misreads long floats and `True`. Prices and order values with two decimals, percents
+  with two decimals and the direction, multiples with one decimal, the snapshot as its fetched_at
+  time and its age in whole minutes, and yes, no, present or missing instead of booleans. Such as
+  `Limit price: 1455.00, 0.23% above the reference price 1451.60` and
+  `Prices fetched: 2026-12-07T14:52:00Z, 9 minutes before this check`.
 - `prepare(ctx)` also returns `desk_verdict` and `desk_reasons`, worked out in code from these desk
   rules, the strictest one winning (reject, then hold, then release): the limit price more than 10
   percent from the reference price, reject; 2 to 10 percent, hold; an order value over the
@@ -41,7 +47,8 @@ other step files. End with `make check` passing, a push, `make wait` and `make s
   saying these numbers are exact. Then `The desk rules give: {{ desk_verdict }}` and
   `{{ desk_reasons }}`, and `Assessment:` start with the word {{ desk_verdict }}, then two or three
   sentences that explain the reasons with the limit price, the reference price, the percent
-  between them, the order value against the client's maximum and the snapshot time.
+  between them, the order value against the client's maximum and the time the prices were
+  fetched, each copied exactly as written in `ticket_checks`.
 - Both mocks updated with the real numbers: the fat finger starts with reject, the over-limit
   ticket with hold.
 

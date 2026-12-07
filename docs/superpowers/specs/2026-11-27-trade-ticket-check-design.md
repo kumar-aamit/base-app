@@ -218,7 +218,11 @@ details." Expected: the call passes and OpenClaw shows the live price.
   `knowledge/restricted-and-identity.md`, each with sections When it applies, Check, Action and
   Escalate. The order-limits Check section summarises the DeepWiki answer and ends with
   `Source: CCXT documentation via DeepWiki`.
-- The checks table gains a precision row (step size and tradable).
+- The checks table gains a precision row (step size and tradable). From step 3 the hook builds
+  the seven rows as `check_rows` text and the model copies them; in a live run the model made up
+  rows named after the policy files.
+- `ticket_checks` is rounded `Label: value` text, not a dict: in a live run the model read
+  0.23422430421604373 as 3.23% and `True` as missing.
 - Blocks in this order: `score` (key `risk`, title Risk), the verdict, `table` (key `checks`, title
   Checks, columns Check, Result, Detail), `checklist` (key `steps`, title Next steps).
 - Risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release. The hook works out
