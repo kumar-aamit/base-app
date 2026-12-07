@@ -162,11 +162,14 @@ one step at a time.
 
 After each prompt, open your app and check:
 
-- **Prompt 1, Build:** two examples. Run gives a verdict that starts with reject or hold and never
-  repeats the client's date of birth, national ID or IBAN.
+- **Prompt 1, Build:** two examples. Run gives a verdict with two or three sentences that quote the
+  ticket and never repeat the client's date of birth, national ID or IBAN. Release, hold or reject
+  can still be wrong here: the app has no prices or client limits until prompt 2.
 - **Prompt 2, Real prices:** the harness fetches current prices from the `cryptocom` market data
   server while it builds, and saves them with the time. The app itself makes no network calls.
-  Verdicts now quote exact prices, percentages and order values. If the harness says the server
+  The app works out release, hold or reject from fixed desk rules in code, so the fat finger is a
+  reject and the over-limit order a hold, and the verdicts quote exact prices, percentages and
+  order values. If the harness says the server
   could not be reached, tell the lab staff.
 - **Prompt 2b, Instrument rules:** the harness fetches each instrument's trading rules (price and
   quantity step sizes, whether it is tradable) from the same server, with `get_instrument`, and
