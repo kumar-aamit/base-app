@@ -309,9 +309,8 @@ How to build and change the app: skills/base-app/SKILL.md.
 
 1. Read the user's idea or the named brief, and `examples/alert-triage/app/`.
 2. Write `app.yaml`, the screen, its prompt and synthetic data.
-3. Run `make check` and fix whatever it names.
-4. Run `make dev`, call an example through the API and read the answer.
-5. Commit and `git push` to the user's repo, then run `make wait` and `make smoke` against the user's app URL.
+3. Run `make check` and fix whatever it names; it runs every example against the mock. `make dev` is for a person at a terminal and exits at once without one.
+4. Commit and `git push` to the user's repo, then run `make wait` and `make smoke` against the user's app URL.
 
 Each lab user's repo carries a `lab.env` with the lab user, the code repo remote and the app URL, so the harness always pushes to the right repo and tests the right URL. The app's `/api/version` reports the running commit, which is how `make wait` knows the new build is live.
 

@@ -61,8 +61,8 @@ quick end-to-end demo. Then either:
    continue the same brief even when they do not name it.
 2. Write or change files in `app/`. One request changes one building block.
 3. Run `make check`. It lists every problem it finds in one run, each naming the file and the fix; fix them all, then run it again (`skip` lines run once the problems above are fixed).
-4. Run `make dev` and try an example: `curl -s localhost:8742/api/screens/<screen>/run -H 'content-type: application/json' -d '{"example": 0}'`.
-5. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
+   `make dev` is for a person at a terminal; never run it as an agent, `make check` already runs every example.
+4. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
    `make wait` waits for the Gitea Actions build and deploy of your commit (up to 10 minutes) and
    prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
    `live` means the app serves your HEAD commit. A `make wait:` line means it is not: commit and push
@@ -71,7 +71,7 @@ quick end-to-end demo. Then either:
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
    machine cannot reach the app.
    If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
-6. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
+5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
    lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
    never write one from the team number, namespace or cluster name.
 
@@ -180,7 +180,7 @@ every push, so after `make wait` tell the user the new version number.
 
 Examples are both the chips users click and the tests `make check` runs. Every screen needs at
 least one. A file input in an example names a file in `data/`. `mock` is the answer the mock model
-returns in `make check` and `make dev` with `LLM_MOCK=1`: write it as the ideal answer, in the
+returns in `make check`: write it as the ideal answer, in the
 same shape as the blocks. A checklist `source` in a mock must be a passage the search really
 finds; `make check` tells you if it is not.
 
