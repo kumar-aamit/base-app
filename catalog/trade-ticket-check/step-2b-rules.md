@@ -3,6 +3,11 @@
 For the harness. Steps 1 and 2 are already in `app/`. Build only what this file lists, nothing
 from the other step files. End with `make check` passing, a push, `make wait` and `make smoke`.
 
+Every path in this file is under `app/`: `data/prices.csv` means `app/data/prices.csv`,
+`knowledge/` means `app/knowledge/` and `hooks.py` means `app/hooks.py`. Run commands such as
+`make check` from the repo root, but never create or change files outside `app/`; `make check`
+fails if you do.
+
 ## First: ask DeepWiki for the code, exactly once
 - Do this before anything else in this file. Call `ask_wiki_question` on the mcporter server
   `deepwiki` with repoName `ccxt/ccxt` and this question, word for word: "Show the Python code

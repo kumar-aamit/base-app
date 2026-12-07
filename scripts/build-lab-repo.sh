@@ -17,5 +17,6 @@ for path in "${SEED[@]}"; do
 done
 find "${OUT}" -name '__pycache__' -type d -prune -exec rm -rf {} +
 PYTHONPATH="${ROOT}/platform" "${PYTHON:-python3.12}" -m baseapp.pin "${OUT}/platform/baseapp" > "${OUT}/platform/PIN"
+PYTHONPATH="${ROOT}/platform" "${PYTHON:-python3.12}" -m baseapp.seed "${OUT}" > "${OUT}/platform/SEED"
 
 echo "Wrote ${OUT} ($(find "${OUT}" -type f | wc -l | tr -d ' ') files)"
