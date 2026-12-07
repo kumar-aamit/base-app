@@ -39,7 +39,9 @@ from the other step files. End with `make check` passing, a push, `make wait` an
 - `hooks.py` `ticket_checks` gains a precision check, standard library only: whether the quantity
   is a whole multiple of qty_tick_size and the limit price a whole multiple of price_tick_size
   (compare with `decimal.Decimal` from the text, not floats; a market order has no limit price to
-  check), whether the instrument is tradable, the step sizes, and the rules' fetched_at.
+  check), whether the instrument is tradable, the step sizes, and the rules' fetched_at. Same
+  `Label: value` lines as step 2, with the step sizes written as in `data/instruments.csv` (such as
+  0.00001, never 1e-05) and fits or off step, such as `Quantity step: 0.5 fits the step 0.00001`.
 - `desk_verdict` and `desk_reasons` gain two rules in code: a quantity or limit price off the step
   size, hold; an instrument that is not tradable, reject. The strictest rule still wins. The
   prompt asks the assessment to quote the step sizes.
