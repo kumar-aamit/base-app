@@ -10,9 +10,13 @@ $(PY): platform/requirements.txt platform/requirements-dev.txt
 	$(PY) -m pip install -q -r platform/requirements-dev.txt
 	touch $(PY)
 
-## Run the app on this machine with live reload against the model endpoints in lab.env
+## Run the app on this machine with live reload against the model endpoints in lab.env; needs a terminal (DEV_FORCE=1 skips that test)
 dev: $(PY)
-	@$(LOAD_ENV); PYTHONPATH=platform APP_DIR=app $(PY) -m uvicorn baseapp.main:app \
+	@if [ ! -t 0 ] && [ "$(DEV_FORCE)" != 1 ]; then \
+		echo "make dev: this starts a server that never exits and is for a person at a terminal; make check already runs every example and make smoke checks the live app"; \
+		exit 0; \
+	fi; \
+	$(LOAD_ENV); PYTHONPATH=platform APP_DIR=app $(PY) -m uvicorn baseapp.main:app \
 		--port $${APP_PORT:-8742} --reload --reload-dir app --reload-include '*.yaml' --reload-include '*.md'
 
 ## Validate app/ and run every example against the mock model; run before every push

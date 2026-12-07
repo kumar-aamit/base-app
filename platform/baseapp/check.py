@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import warnings
+from html import unescape
 from pathlib import Path
 
 warnings.filterwarnings("ignore", message="Using `httpx` with `starlette.testclient`")
@@ -296,7 +297,7 @@ def example_fix(name: str, index: int, screen, error: str) -> str | None:
         return f"fix app/hooks.py at that line so prepare(ctx) works with the inputs of {where}"
     if error.startswith(f"app/prompts/{name}.md: ") and "; use one of" in error:
         return None
-    return f"run make dev and try this example on /s/{name} to see the full error"
+    return f"fix what that names so {where} runs"
 
 
 def bad_citations(screen, result: dict) -> list[str]:
@@ -446,8 +447,8 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
         screen = screens[name]
         page = client.get(f"/s/{name}")
         if page.status_code != 200:
-            fail(f"{name}: the screen page answered HTTP {page.status_code}; run make dev and open /s/{name} "
-                 f"to see the error")
+            fail(f"{name}: the screen page /s/{name} answered HTTP {page.status_code}; fix app/screens/{name}.yaml "
+                 f"and its entry under screens: in app/app.yaml")
         for i, ex in enumerate(screen.examples):
             r = client.post(f"/api/screens/{name}/run", json={"example": i})
             html = client.post(f"/s/{name}/run", data={"example": str(i)})
@@ -456,8 +457,10 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
                 fix = example_fix(name, i, screen, error)
                 fail(f'{name}: example "{ex.label}": {error}' + (f"; {fix}" if fix else ""))
             elif html.status_code != 200 or "notice-fail" in html.text:
-                fail(f'{name}: example "{ex.label}" did not render; HTTP {html.status_code}; run make dev and '
-                     f'try this example on /s/{name} to see the error')
+                shown = re.search(r"notice-fail.*?</strong>\s*(.*?)\s*</div>", html.text, re.S)
+                why = f": {unescape(shown.group(1))}" if shown else ""
+                fail(f'{name}: example "{ex.label}" did not render; HTTP {html.status_code}{why}; '
+                     f'fix app/screens/{name}.yaml examples[{i}]')
             elif bad := bad_citations(screen, r.json()):
                 found = len(r.json()["sources"])
                 where = f"the mock in app/screens/{name}.yaml examples[{i}]"
