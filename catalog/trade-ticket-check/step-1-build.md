@@ -9,8 +9,10 @@ out of `app/`, then build one review screen on the fast model named Trade Ticket
 - The made-up sample data is ready in `catalog/trade-ticket-check/data/`. Use it as it is and make
   up no clients, tickets or numbers. Copy `clients.csv` and `restricted.csv` into `data/` unchanged.
 - Inputs are the pasted ticket and an optional client select fed by `data/clients.csv`.
-- The three examples are the three ticket files there (fat finger, over the client's limit, normal
-  order), each copied word for word with `<team>` replaced by the two-digit team number, such as 03.
+- The three examples are `ticket-0401-fat-finger.txt`, `ticket-0402-over-limit.txt` and
+  `ticket-0403-normal.txt` there, each ticket copied word for word with `<team>` replaced by the
+  two-digit team number, such as 03, as a YAML `|` block with real line breaks, never `\n`. Each
+  example also picks that ticket's client in the client select.
 - Each ticket has one `Label: value` field per line and no free-text note, including a made-up date
   of birth, national ID and IBAN.
 - The answer never repeats the date of birth, national ID or IBAN, only whether each is present.

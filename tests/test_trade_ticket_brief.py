@@ -79,6 +79,9 @@ def test_step_1_copies_the_shipped_data_and_invents_none():
     assert "make up no clients, tickets or numbers" in text
     assert "Copy `clients.csv` and `restricted.csv` into `data/` unchanged" in text
     assert "copied word for word with `<team>` replaced by the two-digit team number" in text
+    assert all(f"`{name}`" in text for name in TICKETS)
+    assert "as a YAML `|` block with real line breaks, never `\\n`" in text
+    assert "Each example also picks that ticket's client in the client select." in text
     for gone in ("25 percent", "three times", "placeholders", "CL-1002", "512-48-7392"):
         assert gone not in text, f"step 1 still says {gone}"
 

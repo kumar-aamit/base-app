@@ -179,7 +179,8 @@ The footer shows `<app name> v<N>`, the build commit and the deploy time. N goes
 every push, so after `make wait` tell the user the new version number.
 
 Examples are both the chips users click and the tests `make check` runs. Every screen needs at
-least one. A file input in an example names a file in `data/`. `mock` is the answer the mock model
+least one. A file input in an example names a file in `data/`. Multi-line example inputs are YAML
+`|` blocks with real line breaks, never `\n`. `mock` is the answer the mock model
 returns in `make check`: write it as the ideal answer, in the
 same shape as the blocks. A checklist `source` in a mock must be a passage the search really
 finds; `make check` tells you if it is not.
