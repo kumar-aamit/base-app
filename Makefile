@@ -23,6 +23,6 @@ check: $(PY)
 wait: $(PY)
 	@$(LOAD_ENV); PYTHONPATH=platform $(PY) -m baseapp.wait
 
-## Run the first example of each screen against the deployed app (SMOKE_ALL=1: every example); skips if unreachable
+## Run every example of each screen against the deployed app (SMOKE_FIRST=1: only the first); skips if unreachable
 smoke: $(PY)
 	@$(LOAD_ENV); PYTHONPATH=platform $(PY) -m baseapp.smoke

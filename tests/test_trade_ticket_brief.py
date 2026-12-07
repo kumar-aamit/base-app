@@ -38,6 +38,8 @@ def test_each_brief_keeps_the_shared_safety_lines(name):
     assert "as `make wait` printed them" in text
     assert "the mocks cannot fix it" in text
     assert "Never report success while a check fails." in text
+    assert "`make smoke` runs every example; report only what its output shows." in text
+    assert "SMOKE_ALL" not in text
 
 
 @pytest.mark.parametrize("name", STEPS)
@@ -55,6 +57,15 @@ def test_step_1_tickets_carry_synthetic_pii_that_the_answer_never_repeats():
     assert "no free-text note" in text and "Call no MCP server" in text
 
 
+def test_step_1_starts_from_the_skill_and_pins_the_verdict_and_tickets():
+    text = flat("step-1-build.md")
+    assert "Read `skills/base-app/SKILL.md` first" in text and "`examples/alert-triage/app/`" in text
+    assert "`text` block, not a score or object, and its text starts with release, hold or reject" in text
+    assert "add no `knowledge/` yet" in text
+    assert "limit price is about 25 percent above the market" in text
+    assert "normal order within the client's limits" in text
+
+
 def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
     text = flat("step-2-prices.md")
     assert "`get_ticker` on the mcporter server `cryptocom`" in text
@@ -64,6 +75,14 @@ def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
     assert "`hooks.py`" in text and "not in the model" in text
 
 
+def test_step_2_puts_the_desk_verdict_in_prepare_and_keeps_the_fat_finger():
+    text = flat("step-2-prices.md")
+    assert "Only `prepare(ctx)` runs" in text
+    assert "`desk_verdict` and `desk_reasons`" in text
+    assert "The prompt starts the answer with that verdict" in text
+    assert "limit price stays about 25 percent above the saved price" in text
+
+
 def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     text = flat("step-3a-policies.md")
     assert "`ask_wiki_question` once on the mcporter server `deepwiki`" in text
@@ -71,14 +90,16 @@ def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     assert "Never retry or reword it." in text
     assert "`Source: CCXT documentation via DeepWiki`" in text
     assert "blocked by AI Defense" in text and "`Source: desk brief`" in text
-    assert "SMOKE_ALL=1 make smoke" in text
+    assert "Wait for that same call to finish" in text and "never start a second call" in text
+    assert "`prepare(ctx)` in `hooks.py` also returns the risk worked out from the desk verdict" in text
 
 
 def test_step_3b_asks_for_action_steps_only_for_rules_that_fired():
     text = flat("step-3b-checks.md")
-    assert "one step for each desk rule that fired" in text
+    assert "one step for each desk rule that fired, following the desk reasons `prepare(ctx)` returns" in text
     assert "never a data line" in text and "does not restate the risk value" in text
-    assert "`[n]`" in text and "SMOKE_ALL=1 make smoke" in text
+    assert "cites as `[n]` a passage the app lists under that answer" in text
+    assert "do not edit `knowledge/` files or `hooks.py`" in text
 
 
 def test_catalog_brief_names_only_the_existing_step_files():

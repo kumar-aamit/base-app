@@ -49,6 +49,87 @@ def test_non_stdlib_hook_import_fails(tmp_path, capsys):
     assert code == 1 and "app/hooks.py line 1: requests is not in the Python standard library" in out
 
 
+def test_hooks_without_prepare_fails_and_names_what_never_runs(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text("def assess(ctx):\n    return {'failed': 1}\n\n"
+                                       "def verdict(ctx):\n    return assess(ctx)\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ("FAIL  app/hooks.py has no prepare(ctx), the only function the platform runs, so assess, verdict "
+            "never run: add a prepare(ctx) function that calls them and returns a dict of names for the "
+            "prompt\n") in out
+    assert "nothing calls" not in out
+    (tmp_path / "hooks.py").write_text("")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ("FAIL  app/hooks.py has no prepare(ctx), the only function the platform runs: add a prepare(ctx) "
+            "function that returns a dict of names for the prompt, or delete app/hooks.py\n") in out
+
+
+def test_hook_functions_nothing_calls_fail_in_one_line(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def _count(text):\n    return text.count('FAIL')\n\n"
+        "def assess(ctx):\n    return 1\n\n"
+        "def verdict(ctx):\n    return assess(ctx)\n\n"
+        "def checklist(ctx):\n    return []\n\n"
+        "def prepare(ctx):\n    return {'failed': _count(ctx.inputs['logs'])}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and out.count("FAIL") == 1
+    assert ("FAIL  app/hooks.py defines assess, verdict, checklist but nothing calls them; the platform only "
+            "runs prepare(ctx): call them from prepare or delete them\n") in out
+    assert "_count" not in out
+
+
+def test_hook_helpers_reached_from_prepare_or_module_code_pass(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def _fails(text):\n    return text.count('FAIL')\n\n"
+        "def _count(ctx):\n    return _fails(ctx.inputs['logs'])\n\n"
+        "def _zero():\n    return 0\n\n"
+        "RULES = [_zero]\n\n"
+        "def prepare(ctx):\n"
+        "    def inner():\n        return _count(ctx)\n"
+        "    return {'failed': inner() + RULES[0]()}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+def test_hook_using_a_ctx_attribute_that_does_not_exist_fails(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def _limits(ctx):\n    return ctx.clients\n\n"
+        "def prepare(c):\n"
+        "    logs = c.context['logs']\n"
+        "    _limits(c)\n"
+        "    return {'failed': c.inputs['logs'].count('FAIL') + len(c.context)}\n")
+    code, out = run_check(tmp_path, capsys)
+    has = "app_dir, data, extra, inputs, screen, site, text"
+    fix = 'use ctx.inputs["<input name>"] for an input or ctx.data("<file>.csv") for a file in app/data/'
+    assert code == 1 and out.count("which does not exist") == 2
+    assert f"FAIL  app/hooks.py line 5 uses c.context, which does not exist; ctx has {has}: {fix}\n" in out
+    assert f"FAIL  app/hooks.py line 2 uses ctx.clients, which does not exist; ctx has {has}: {fix}\n" in out
+
+
+def test_every_hook_structure_problem_appears_in_one_run(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def assess(ctx):\n    return 1\n\n"
+        "def prepare(ctx):\n    return {'failed': ctx.context}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert "FAIL  app/hooks.py defines assess but nothing calls it; the platform only runs prepare(ctx): call it " \
+           "from prepare or delete it" in out
+    assert "FAIL  app/hooks.py line 5 uses ctx.context, which does not exist" in out
+
+
+def test_ctx_attributes_match_what_ctx_has(tmp_path):
+    from baseapp.hookrunner import Ctx
+    ctx = Ctx(app_dir=tmp_path, inputs={})
+    assert check.ctx_attributes() == ["app_dir", "data", "extra", "inputs", "screen", "site", "text"]
+    assert all(hasattr(ctx, name) for name in check.ctx_attributes())
+
+
 def test_screen_without_examples_fails(tmp_path, capsys):
     make_app(tmp_path)
     s = tmp_path / "screens" / "triage.yaml"
@@ -373,20 +454,55 @@ def test_smoke_runs_an_example(tmp_path, capsys):
     code = smoke.main(url="https://app.example", fetch=fetch, env={})
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "triage" in out and "Spray" in out and "mock" in out
+    line = next(line for line in out.splitlines() if line.startswith("ok"))
+    assert "triage" in line and "Spray" in line and "mock" in line and '"Likely password spray' in line
+    assert "\n1 example, 1 ok\n" in out
 
 
-def test_smoke_runs_the_first_example_of_each_screen_unless_smoke_all(capsys):
+def test_smoke_runs_every_example_unless_smoke_first(capsys):
     screens = [{"name": "a", "examples": ["A1", "A2", "A3"]}, {"name": "b", "examples": ["B1"]}]
     calls = []
-    assert smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls), env={}) == 0
-    runs = [(u, b, t) for u, b, t in calls if u.endswith("/run")]
-    assert [(u.split("/")[-2], b) for u, b, _ in runs] == [("a", {"example": 0}), ("b", {"example": 0})]
+    for env in ({}, {"SMOKE_ALL": "1"}):
+        calls.clear()
+        assert smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls), env=env) == 0
+        runs = [(u.split("/")[-2], b["example"]) for u, b, _ in calls if u.endswith("/run")]
+        assert runs == [("a", 0), ("a", 1), ("a", 2), ("b", 0)]
+        out = capsys.readouterr().out
+        assert "\n4 examples, 4 ok\n" in out and "SMOKE_FIRST" not in out
     assert calls[0] == ("https://x.example.com/api/version", None, 5.0)
-    assert "SMOKE_ALL=1 make smoke runs the other 2 too" in capsys.readouterr().out
     calls.clear()
-    smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls), env={"SMOKE_ALL": "1"})
-    assert len([c for c in calls if c[0].endswith("/run")]) == 4
+    assert smoke.main(url="https://x.example.com", fetch=recording_fetch(screens, calls),
+                      env={"SMOKE_FIRST": "1"}) == 0
+    assert [(u.split("/")[-2], b) for u, b, _ in calls if u.endswith("/run")] == [
+        ("a", {"example": 0}), ("b", {"example": 0})]
+    out = capsys.readouterr().out
+    assert "\n2 examples, 2 ok\n" in out
+    assert "Ran the first example of each screen (SMOKE_FIRST=1); make smoke without it runs the other 2 too." in out
+
+
+def test_smoke_prints_each_answers_scores_and_the_start_of_its_first_text_block(capsys):
+    verdict = "Reject: the limit price 81,250.00 is 25.0 percent above the last price 65,000.00 from " \
+              "Crypto.com Exchange at 09:30 UTC."
+    answers = [{"risk": {"value": 88, "label": "High"}, "assessment": verdict, "steps": [{"step": "x"}]},
+               {"risk": {"value": 12, "label": "Low"}, "assessment": "Release:\n  within limits."}]
+
+    def fetch(method, url, body=None, timeout=None):
+        if url.endswith("/api/screens"):
+            return 200, [{"name": "review", "examples": ["TKT-4-0401 fat finger", "TKT-4-0403 normal"]}]
+        if url.endswith("/run"):
+            return 200, {"answer": answers[body["example"]], "mocked": False, "tier": "fast",
+                         "model": "nemotron-nano-8b", "timings": {"model_ms": 3900}}
+        return 200, {}
+
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("ok    review         TKT-4-0401 fat finger           ")
+    assert lines[0].endswith('fast model 3.90 s  nemotron-nano-8b  risk 88  "Reject: the limit price 81,250.00 '
+                             'is 25.0 percent above the last price 65,000..."')
+    assert lines[1].endswith('risk 12  "Release: within limits."')
+    assert lines[-1] == "2 examples, 2 ok"
+    assert smoke.preview({"text": "a" * 200}) == '"' + "a" * 77 + '..."'
+    assert smoke.preview(None) == "" and smoke.preview({"steps": []}) == ""
 
 
 def test_smoke_skips_when_the_app_is_unreachable(capsys):
@@ -423,9 +539,10 @@ def test_smoke_reports_errors(capsys):
             raise httpx.ReadTimeout("slow")
         return 422, {"error": "the smart model is unreachable"}
 
-    assert smoke.main(url="https://x", fetch=fetch, env={"SMOKE_ALL": "1"}) == 1
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
     out = capsys.readouterr().out
-    assert "the smart model is unreachable" in out and "no answer within 150 s" in out and "2 example(s) failed" in out
+    assert "the smart model is unreachable" in out and "no answer within 150 s" in out
+    assert out.endswith("\n2 examples, 0 ok, 2 failed\n")
 
 
 def test_api_screens_lists_examples(tmp_path):
