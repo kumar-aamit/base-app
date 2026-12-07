@@ -13,7 +13,7 @@ from .config import Settings
 from .hookrunner import Ctx, HookError, load_hooks, run_prepare
 from .knowledge import KnowledgeIndex, Passage
 from .llm import ModelError, complete_json
-from .screens import ScreenSpec, load_screen
+from .screens import ScreenError, ScreenSpec, load_screen
 
 
 class RunError(Exception):
@@ -43,19 +43,29 @@ class RunResult:
     tokens: int | None = None
 
 
-def load_runtime(settings: Settings) -> Runtime:
-    """Raises AppSpecError, ScreenError or HookError with a message naming the file and the fix."""
-    app_dir = Path(settings.app_dir)
-    spec = load_app_spec(app_dir)
-    screens = {name: load_screen(app_dir, name) for name in spec.screens}
-    indexes = {name: KnowledgeIndex.build(s.knowledge) for name, s in screens.items()}
-    prompts = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(app_dir / "prompts"),
+def prompt_env(app_dir: Path) -> jinja2.Environment:
+    return jinja2.Environment(
+        loader=jinja2.FileSystemLoader(Path(app_dir) / "prompts"),
         undefined=jinja2.StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
     )
-    return Runtime(settings, spec, screens, indexes, load_hooks(app_dir), prompts)
+
+
+def load_runtime(settings: Settings) -> Runtime:
+    """Raises AppSpecError, ScreenError or HookError with a message naming the file and the fix."""
+    app_dir = Path(settings.app_dir)
+    spec = load_app_spec(app_dir)
+    screens, problems = {}, []
+    for name in spec.screens:
+        try:
+            screens[name] = load_screen(app_dir, name)
+        except ScreenError as exc:
+            problems += exc.problems
+    if problems:
+        raise ScreenError(problems)
+    indexes = {name: KnowledgeIndex.build(s.knowledge) for name, s in screens.items()}
+    return Runtime(settings, spec, screens, indexes, load_hooks(app_dir), prompt_env(app_dir))
 
 
 def _example_inputs(rt: Runtime, screen: ScreenSpec, example: int | None) -> dict[str, str]:

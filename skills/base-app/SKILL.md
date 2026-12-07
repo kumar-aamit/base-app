@@ -60,7 +60,7 @@ quick end-to-end demo. Then either:
    prompt leaves out from that step, and build only that step. Later prompts in the same chat
    continue the same brief even when they do not name it.
 2. Write or change files in `app/`. One request changes one building block.
-3. Run `make check`. It names the file, the field and the fix; do what it says and run it again.
+3. Run `make check`. It lists every problem it finds in one run, each naming the file and the fix; fix them all, then run it again (`skip` lines run once the problems above are fixed).
 4. Run `make dev` and try an example: `curl -s localhost:8742/api/screens/<screen>/run -H 'content-type: application/json' -d '{"example": 0}'`.
 5. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
    `make wait` waits for the Gitea Actions build and deploy of your commit (up to 10 minutes) and
