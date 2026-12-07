@@ -91,6 +91,42 @@ def test_input_read_only_by_hooks_passes(tmp_path, capsys):
     assert code == 0, out
 
 
+def test_hook_key_the_prompt_never_uses_fails(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def prepare(ctx):\n"
+        "    return {'failed': ctx.inputs['logs'].count('FAIL'), 'check_rows': 'Failures | Warn | 2'}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ("FAIL  app/hooks.py returns check_rows but app/prompts/triage.md never uses it, so the model never "
+            "sees it; add {{ check_rows }} to the prompt") in out
+    assert "returns failed" not in out
+
+
+def test_hook_keys_from_every_return_of_prepare_are_checked(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def prepare(ctx):\n"
+        "    def helper():\n"
+        "        return {'not_returned': 1}\n"
+        "    if not ctx.inputs['logs']:\n"
+        "        return {'failed': 0, 'desk_risk': 10}\n"
+        "    return {'failed': ctx.inputs['logs'].count('FAIL'), **{'unpacked': helper()}}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and "app/hooks.py returns desk_risk but" in out
+    assert "not_returned" not in out and "unpacked" not in out
+
+
+def test_hook_that_returns_a_variable_is_not_checked_for_unused_keys(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def prepare(ctx):\n"
+        "    out = {'failed': ctx.inputs['logs'].count('FAIL'), 'extra': 1}\n"
+        "    return out\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
 def test_select_options_that_are_not_plain_text_fail(tmp_path, capsys):
     make_app(tmp_path)
     s = tmp_path / "screens" / "triage.yaml"

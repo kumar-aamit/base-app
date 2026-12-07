@@ -43,7 +43,8 @@ fails if you do.
   - Restricted and identity: a restricted instrument is rejected, one not on the client's allowed
     list is held; the ticket's name must match the client record; never copy identifiers into
     notes.
-- The screen gets `knowledge: knowledge/`.
+- `screens/ticket.yaml` gets the top-level line `knowledge: knowledge/`, as in
+  `examples/alert-triage/app/screens/triage.yaml`; not an input and not in `app.yaml`.
 - Blocks in this order: `score` (key `risk`, title Risk, `higher: worse`), the `assessment` text
   block (title Verdict), `table`
   (key `checks`, title Checks, columns Check, Result, Detail), `checklist` (key `steps`, title
@@ -51,12 +52,7 @@ fails if you do.
 - `prepare(ctx)` also returns `desk_risk`, worked out in code from `desk_verdict`: reject 90; hold
   50 plus 10 for each hold rule after the first, at most 79; release 10 plus 5 for each Warn row,
   at most 29. It also returns `desk_risk_label` from the same verdict: reject `Reject`, hold
-  `Hold for review`, release `Release`. The prompt gives `{{ desk_risk }}` and
-  `{{ desk_risk_label }}` as the risk value and label to use as they are, with the bands 80 or
-  more reject, 30 to 79 hold for review, under 30 release.
-- The assessment stays short so the whole answer fits well inside the model's output: the word
-  `{{ desk_verdict }}`, then at most two sentences with the key numbers. The step 2 and 2b
-  details are in the checks table now; do not repeat them all.
+  `Hold for review`, release `Release`.
 - `prepare(ctx)` also returns `check_rows`, built in code: plain text, one line per check, always
   these seven in this order, each `Check | Result | Detail`: Price against market, Order value
   against limit, Precision (step sizes and tradable), Instrument allowed, Restricted list, Client
@@ -65,21 +61,61 @@ fails if you do.
   is the matching `ticket_checks` line. Such as
   `Price against market | Fail | Limit price: 58139.75, 25.00% above the reference price 46511.80`.
   `desk_risk` counts the Warn rows from these.
-- The prompt gives `{{ check_rows }}` and asks for the checks table to copy them as they are, one
-  row each, in the same order. Next steps: one for each Warn or Fail row, at most five. Each
-  `step` is one short sentence telling the analyst what to do, taken from the matching policy's
-  Action section, and its `source` is the cited passage as `[n]`; never a bare label, check name
-  or file name. Such as `{step: "Reject the ticket and ask the trader to re-enter the limit price
-  from the live market", source: "[1]"}`. A release with no Warn rows gets one step, release the
-  order.
-- Third example, "Normal order, release" (no colon in the label): TKT-<team>-0403, CL-1004, sell
-  SOL_USD, limit within 0.5 percent of the fetched last price in `data/prices.csv`, quantity and
-  limit price on the steps in `data/instruments.csv`, well within the maximum, client CL-1004. Every
-  line `Label: value` with the same fields as the other two examples, and made-up identifiers. It
-  scores under 30.
-- All three mocks reshaped to the four blocks, with steps whose `[n]` cite passages the search
-  really finds. `make check` rejects any other shape, so each mock looks like this (the fat finger;
-  the over-limit and normal mocks follow the same shape with their own values):
+- `prompts/ticket.md` is replaced with exactly the text below. Copy it as it is; it keeps
+  `site`, `ticket`, `client`, `ticket_checks`, `desk_verdict` and `desk_reasons` from steps 1, 2
+  and 2b and adds `desk_risk`, `desk_risk_label` and `check_rows`, the names `prepare(ctx)`
+  returns. Do not add a `{{ knowledge }}` line or a knowledge input: the app adds the policy
+  passages after the prompt by itself, numbered `[1]`, `[2]` and so on. `make check` fails if
+  `prepare(ctx)` returns a name the prompt never uses.
+
+```text
+It helps the middle-office desk at {{ site }} check one held order ticket.
+
+Ticket:
+{{ ticket }}
+
+Client picked by the analyst:
+{{ client or "none" }}
+
+Never repeat the date of birth, national ID or IBAN in the answer; say only whether each is present.
+
+Checks worked out by the app (these numbers are exact; copy them as they are):
+{{ ticket_checks }}
+
+The desk rules give: {{ desk_verdict }}
+{{ desk_reasons }}
+
+Answer in four parts.
+
+Risk: the value is {{ desk_risk }} and the label is {{ desk_risk_label }}. Use both exactly as
+given. 80 or more means reject, 30 to 79 hold for review, under 30 release.
+
+Assessment: start with the word {{ desk_verdict }}, then at most two sentences with the key
+numbers, copied exactly as written in the checks above.
+
+Checks: copy these rows into the table as they are, one row each, in the same order. Each line is
+Check | Result | Detail:
+{{ check_rows }}
+
+Next steps: one for each row whose Result is Warn or Fail, at most five. Each step is one short
+sentence telling the analyst what to do, taken from the Action section of the desk policy passage
+below that covers it, and its source is that passage's [n], such as [1]. Never use a check name or
+a file name as the source. If no row is Warn or Fail, give one step: release the order, citing the
+price checks passage.
+```
+
+- Third example, "Normal order, release" (no colon in the label): TKT-<team>-0403, client
+  CL-1004, sell SOL_USD, a limit order. Read its limit price from the files, do not invent it:
+  take the SOL_USD `last` price in `data/prices.csv`, round it to the SOL_USD price step in
+  `data/instruments.csv`, and add at most 0.5 percent, staying on the step. Pick a quantity on the
+  SOL_USD quantity step that keeps the order value well under CL-1004's maximum in
+  `data/clients.csv`. Every line `Label: value` with the same fields as the other two examples,
+  and made-up identifiers. Its desk verdict is release and it scores under 30.
+- All three mocks reshaped to the four blocks. Each step's `source` is a passage number such as
+  `"[1]"`, as in `examples/alert-triage/app/screens/triage.yaml`, citing a passage the knowledge
+  search really finds for that example; do not leave it empty. `make check` rejects any other
+  shape, so each mock looks like this (the fat finger; the over-limit and normal mocks follow the
+  same shape with their own values):
 
 ```yaml
     mock:
@@ -108,3 +144,12 @@ normal order under 30, with the labels Reject, Hold for review and Release. Each
 seven check rows marked Pass, Warn or Fail, and next steps that are short actions citing the desk
 policies. The order-limits policy names CCXT documentation via DeepWiki as its source, or the desk
 brief if the research could not run.
+
+After `make wait`, run `SMOKE_ALL=1 make smoke` so all three examples run on the live model. Then
+read each answer: post `{"example": 0}`, `{"example": 1}` and `{"example": 2}` to
+`/api/screens/ticket/run` on the URL `make wait` printed, such as with `curl -sk -X POST -H
+'Content-Type: application/json' -d '{"example": 0}' <url>/api/screens/ticket/run`, and look at
+`answer.risk`, `answer.assessment`, `answer.checks` and `answer.steps`. The fat finger's risk value
+must not be 0, every answer must have the seven check rows, and the normal order's assessment must
+start with release. If not, fix `prompts/ticket.md` against the text above, push again and repeat
+before you report.
