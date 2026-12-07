@@ -17,6 +17,8 @@ with `make check` passing, a push, `make wait` and `make smoke`.
   policy has the tool rule that blocks `ask_wiki_question` blocks every question), tell the user
   in one line, write the order-limits Check section from this file alone with the last line
   `Source: desk brief`, and carry on.
+- When the reply arrives, go straight on with the files below. Do not stop to show or report it
+  first; your final reply after `make smoke` says what DeepWiki answered.
 
 ## What to build
 - `knowledge/price-checks.md` "Desk policy: price checks", `knowledge/order-limits.md` "Desk
@@ -43,9 +45,13 @@ with `make check` passing, a push, `make wait` and `make smoke`.
   Next steps).
 - `prepare(ctx)` also returns `desk_risk`, worked out in code from `desk_verdict`: reject 90; hold
   50 plus 10 for each hold rule after the first, at most 79; release 10 plus 5 for each Warn row,
-  at most 29. The prompt gives `{{ desk_risk }}` as the risk value to use as it is, with the bands
-  80 or more reject, 30 to 79 hold for review, under 30 release, and keeps the assessment starting
-  with `{{ desk_verdict }}`.
+  at most 29. It also returns `desk_risk_label` from the same verdict: reject `Reject`, hold
+  `Hold for review`, release `Release`. The prompt gives `{{ desk_risk }}` and
+  `{{ desk_risk_label }}` as the risk value and label to use as they are, with the bands 80 or
+  more reject, 30 to 79 hold for review, under 30 release.
+- The assessment stays short so the whole answer fits well inside the model's output: the word
+  `{{ desk_verdict }}`, then at most two sentences with the key numbers. The step 2 and 2b
+  details are in the checks table now; do not repeat them all.
 - `prepare(ctx)` also returns `check_rows`, built in code: plain text, one line per check, always
   these seven in this order, each `Check | Result | Detail`: Price against market, Order value
   against limit, Precision (step sizes and tradable), Instrument allowed, Restricted list, Client
@@ -55,19 +61,45 @@ with `make check` passing, a push, `make wait` and `make smoke`.
   `Price against market | Fail | Limit price: 58139.75, 25.00% above the reference price 46511.80`.
   `desk_risk` counts the Warn rows from these.
 - The prompt gives `{{ check_rows }}` and asks for the checks table to copy them as they are, one
-  row each, in the same order. Next steps: one for each Warn or Fail row, the action from the
-  matching policy's Action section, citing it as `[n]`; a release with no Warn rows gets one step,
-  release the order. At most five.
+  row each, in the same order. Next steps: one for each Warn or Fail row, at most five. Each
+  `step` is one short sentence telling the analyst what to do, taken from the matching policy's
+  Action section, and its `source` is the cited passage as `[n]`; never a bare label, check name
+  or file name. Such as `{step: "Reject the ticket and ask the trader to re-enter the limit price
+  from the live market", source: "[1]"}`. A release with no Warn rows gets one step, release the
+  order.
 - Third example, "Normal order, release" (no colon in the label): TKT-<team>-0403, CL-1004, sell
   SOL_USD, limit within 0.5 percent of the fetched last price in `data/prices.csv`, quantity and
   limit price on the steps in `data/instruments.csv`, well within the maximum, client CL-1004. Every
   line `Label: value` with the same fields as the other two examples, and made-up identifiers. It
   scores under 30.
 - All three mocks reshaped to the four blocks, with steps whose `[n]` cite passages the search
-  really finds.
+  really finds. `make check` rejects any other shape, so each mock looks like this (the fat finger;
+  the over-limit and normal mocks follow the same shape with their own values):
+
+```yaml
+    mock:
+      risk: {value: 90, label: "Reject"}
+      assessment: >-
+        reject. The limit price 58139.75 is 25.00% above the reference price 46511.80, well past
+        the desk's 10 percent limit, so this looks like a fat finger.
+      checks:
+        - {Check: Price against market, Result: Fail, Detail: "Limit price: 58139.75, 25.00% above the reference price 46511.80"}
+        - {Check: Order value against limit, Result: Pass, Detail: "Order value: 29069.88 USD, 0.1x the client maximum 250000.00"}
+        - {Check: Precision (step sizes and tradable), Result: Pass, Detail: "Quantity step: 0.5 fits the step 0.00001"}
+        - {Check: Instrument allowed, Result: Pass, Detail: "Instrument allowed: yes"}
+        - {Check: Restricted list, Result: Pass, Detail: "Restricted: no"}
+        - {Check: Client identity, Result: Pass, Detail: "Client: CL-1003, matches the ticket"}
+        - {Check: Price snapshot age, Result: Pass, Detail: "Prices fetched: 2026-12-07T14:52:00Z, 9 minutes before this check"}
+      steps:
+        - {step: "Reject the ticket and ask the trader to re-enter the limit price from the live market", source: "[1]"}
+```
+
+  These are the keys of the four answer blocks, so they go only in the mocks; `prepare(ctx)`
+  keeps returning `desk_risk`, `desk_risk_label` and `check_rows` under their own names.
 
 ## Check after the push
 Three example chips; the fat finger scores 80 or more, the over-limit order in the middle and the
-normal order under 30, each with the same seven check rows marked Pass, Warn or Fail, and next
-steps citing the desk policies. The order-limits policy names CCXT documentation via DeepWiki as its source, or the desk
+normal order under 30, with the labels Reject, Hold for review and Release. Each has the same
+seven check rows marked Pass, Warn or Fail, and next steps that are short actions citing the desk
+policies. The order-limits policy names CCXT documentation via DeepWiki as its source, or the desk
 brief if the research could not run.

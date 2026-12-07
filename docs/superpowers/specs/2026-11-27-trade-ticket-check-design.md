@@ -226,7 +226,15 @@ details." Expected: the call passes and OpenClaw shows the live price.
 - Blocks in this order: `score` (key `risk`, title Risk), the verdict, `table` (key `checks`, title
   Checks, columns Check, Result, Detail), `checklist` (key `steps`, title Next steps).
 - Risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release. The hook works out
-  `desk_risk` from `desk_verdict` and the prompt gives it to the model as the value to use.
+  `desk_risk` from `desk_verdict` and the prompt gives it to the model as the value to use, with
+  `desk_risk_label` (Reject, Hold for review, Release); in a live run the model labelled both 10
+  and 50 "High".
+- The assessment is the verdict word plus at most two sentences. In a live run the fat finger's
+  long assessment failed as "did not return JSON" every time; the platform now shows the start
+  and end of a bad reply and whether it hit the output token limit (4096 for answers).
+- The brief shows the exact mock shape of the four blocks. In a live run the harness looped on
+  "risk is missing; checks must be a list of rows" and tried to return the answer keys from
+  `prepare(ctx)`.
 - From step 2, `desk_verdict` and `desk_reasons` come from fixed desk rules in code, strictest
   first; the model only explains them. In a live run the fast 8B model contradicted itself when it
   decided the verdict from the numbers.
