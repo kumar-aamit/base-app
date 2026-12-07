@@ -10,17 +10,21 @@ prices, with the numbers that decided it.
 - Save them to `data/prices.csv` with the time you fetched them and the source Crypto.com Exchange,
   with no URL. The app itself makes no network calls.
 - Add `data/restricted.csv` with XRP_USD under desk review.
-- Reprice the three example tickets from the saved prices so each keeps its intent.
+- Reprice the three example tickets from the saved prices so each keeps its intent. The fat finger's
+  limit price stays about 25 percent above the saved price.
 - Desk rules, strictest wins. Limit price over 10 percent from the last price, reject. 2 to 10
   percent, hold. Order value over the client's maximum, hold. Restricted instrument, reject.
   Instrument not allowed for the client, hold. Otherwise release.
 - Work out the verdict and its reasons in `hooks.py` (standard library), not in the model, because
-  the fast 8B model garbles numbers. The prompt has the model explain them in plain words.
+  the fast 8B model garbles numbers. Only `prepare(ctx)` runs: it works out the desk verdict and
+  reasons from the saved prices, client limits and restricted list and returns them, such as
+  `desk_verdict` and `desk_reasons`. The prompt starts the answer with that verdict and explains it.
 
 Done when the fat finger is a reject, the over-limit order a hold and the normal order a release, each
 quoting its key numbers and when the prices were fetched (wording may vary).
 
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
-and give the version and app URL as `make wait` printed them. If a live run fails, the mocks cannot
-fix it, so change the prompt, ticket or hook. Never report success while a check fails.
+and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report
+only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt,
+ticket or hook. Never report success while a check fails.

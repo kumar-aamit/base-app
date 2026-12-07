@@ -1,4 +1,4 @@
-"""`make smoke`: run the first example of each screen (SMOKE_ALL=1: every example) against the deployed app."""
+"""`make smoke`: run every example of each screen (SMOKE_FIRST=1: only the first) against the deployed app."""
 import os
 import sys
 import time
@@ -9,6 +9,7 @@ from . import lab
 
 RUN_TIMEOUT = 150.0
 PROBE_TIMEOUT = 5.0
+PREVIEW = 80
 
 
 def http_fetch(insecure: bool):
@@ -21,6 +22,18 @@ def http_fetch(insecure: bool):
         except ValueError:
             return r.status_code, {"error": f"HTTP {r.status_code}: {r.text[:200]}"}
     return fetch
+
+
+def preview(answer) -> str:
+    """Every score value and the start of the first text block, as the answer gave them."""
+    if not isinstance(answer, dict):
+        return ""
+    scores = [f"{key} {value['value']}" for key, value in answer.items()
+              if isinstance(value, dict) and "value" in value]
+    text = next((" ".join(v.split()) for v in answer.values() if isinstance(v, str) and v.strip()), "")
+    if len(text) > PREVIEW:
+        text = text[:PREVIEW - 3].rstrip() + "..."
+    return "  ".join(scores + ([f'"{text}"'] if text else []))
 
 
 def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None) -> int:
@@ -47,12 +60,13 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
         print("The app has no screens yet.")
         return 1
 
-    every = env.get("SMOKE_ALL", "") == "1"
-    failures = skipped = 0
+    first_only = env.get("SMOKE_FIRST", "") == "1"
+    ran = failures = skipped = 0
     for screen in screens:
-        labels = screen["examples"] if every else screen["examples"][:1]
+        labels = screen["examples"][:1] if first_only else screen["examples"]
         skipped += len(screen["examples"]) - len(labels)
         for i, label in enumerate(labels):
+            ran += 1
             where = f"{screen['name']:<14} {label[:30]:<30}"
             started = time.perf_counter()
             try:
@@ -64,14 +78,19 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
             if status != 200:
                 failures += 1
                 print(f"FAIL  {where} {body.get('error', status)}")
-            elif body["mocked"]:
-                print(f"ok    {where} {total:6.2f} s  mock answer (LLM_MOCK=1 on the server)")
+                continue
+            if body["mocked"]:
+                how = "mock answer (LLM_MOCK=1 on the server)"
             else:
                 model_s = (body["timings"]["model_ms"] or 0) / 1000
-                print(f"ok    {where} {total:6.2f} s  {body['tier']} model {model_s:.2f} s  {body['model']}")
-    print("\nEvery example run answered." if not failures else f"\n{failures} example(s) failed.")
+                how = f"{body['tier']} model {model_s:.2f} s  {body['model']}"
+            seen = preview(body.get("answer"))
+            print(f"ok    {where} {total:6.2f} s  {how}" + (f"  {seen}" if seen else ""))
+    print(f"\n{ran} example{'' if ran == 1 else 's'}, {ran - failures} ok"
+          + (f", {failures} failed" if failures else ""))
     if skipped:
-        print(f"Ran the first example of each screen; SMOKE_ALL=1 make smoke runs the other {skipped} too.")
+        print(f"Ran the first example of each screen (SMOKE_FIRST=1); make smoke without it runs the other "
+              f"{skipped} too.")
     return 1 if failures else 0
 
 

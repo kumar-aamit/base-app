@@ -1,5 +1,6 @@
 """`make check`: everything an app must pass before it is pushed."""
 import ast
+import dataclasses
 import logging
 import os
 import re
@@ -14,7 +15,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from .appspec import AppSpecError, load_app_spec
 from .config import Settings
-from .hookrunner import HookError, load_hooks
+from .hookrunner import Ctx, HookError, load_hooks
 from .pin import tree_hash
 from .runner import prompt_env
 from .screens import ScreenError, load_screen
@@ -99,6 +100,74 @@ def hook_tree(app_dir: Path) -> ast.Module | None:
         return ast.parse(path.read_text(encoding="utf-8"))
     except SyntaxError:
         return None
+
+
+def ctx_attributes() -> list[str]:
+    """What a hook can use on ctx: the Ctx fields and its public methods."""
+    names = {f.name for f in dataclasses.fields(Ctx)}
+    names |= {n for n, v in vars(Ctx).items() if not n.startswith("_") and callable(v)}
+    return sorted(names)
+
+
+def names_loaded(nodes) -> set[str]:
+    return {n.id for node in nodes for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+
+
+def uncalled_functions(tree: ast.Module) -> list[str]:
+    """Top-level functions nothing reachable from prepare(ctx) or the module's own code uses."""
+    functions = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    roots = [n for n in tree.body if n not in functions.values()]
+    if "prepare" in functions:
+        roots.append(functions["prepare"])
+    for fn in functions.values():
+        roots += fn.decorator_list + fn.args.defaults + [d for d in fn.args.kw_defaults if d]
+    reached, todo = set(), names_loaded(roots) & set(functions)
+    while todo:
+        name = todo.pop()
+        reached.add(name)
+        todo |= (names_loaded(functions[name].body) & set(functions)) - reached
+    return [name for name in functions if name != "prepare" and name not in reached]
+
+
+def hook_structure(tree: ast.Module) -> list[str]:
+    """prepare(ctx) exists, every other function is used, and ctx is used only for what Ctx has."""
+    problems = []
+    defined = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    defined |= {t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    defined |= {(a.asname or a.name) for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
+    uncalled = uncalled_functions(tree)
+    them = "it" if len(uncalled) == 1 else "them"
+    if "prepare" not in defined and uncalled:
+        problems.append(f"app/hooks.py has no prepare(ctx), the only function the platform runs, so "
+                        f"{', '.join(uncalled)} never {'runs' if len(uncalled) == 1 else 'run'}: add a "
+                        f"prepare(ctx) function that calls {them} and returns a dict of names for the prompt")
+    elif "prepare" not in defined:
+        problems.append("app/hooks.py has no prepare(ctx), the only function the platform runs: add a prepare(ctx) "
+                        "function that returns a dict of names for the prompt, or delete app/hooks.py")
+    elif uncalled:
+        problems.append(f"app/hooks.py defines {', '.join(uncalled)} but nothing calls {them}; the platform only "
+                        f"runs prepare(ctx): call {them} from prepare or delete {them}")
+
+    has = ctx_attributes()
+    seen, bad = set(), []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        params = [a.arg for a in fn.args.posonlyargs + fn.args.args]
+        names = {p for p in params if p == "ctx"}
+        if fn.name == "prepare" and fn in tree.body and params:
+            names.add(params[0])
+        uses = [n for n in ast.walk(fn) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                and n.value.id in names and isinstance(n.ctx, ast.Load) and n.attr not in has]
+        for node in sorted(uses, key=lambda n: (n.lineno, n.col_offset)):
+            if node.attr not in seen:
+                seen.add(node.attr)
+                bad.append((node.lineno, f"{node.value.id}.{node.attr}"))
+    for line, used in sorted(bad):
+        problems.append(f"app/hooks.py line {line} uses {used}, which does not exist; ctx has {', '.join(has)}: "
+                        f"use ctx.inputs[\"<input name>\"] for an input or ctx.data(\"<file>.csv\") for a file "
+                        f"in app/data/")
+    return problems
 
 
 def hook_strings(tree: ast.Module) -> set[str]:
@@ -246,6 +315,10 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
     import_problems = hook_imports(app_dir)
     for problem in import_problems:
         fail(problem)
+    tree = hook_tree(app_dir)
+    if tree is not None and (app_dir / "hooks.py").is_file():
+        for problem in hook_structure(tree):
+            fail(problem)
 
     # Every independent check runs and reports; a check runs only once what it depends on loaded.
     try:
@@ -290,7 +363,6 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
         if problem:
             fail(problem)
 
-    tree = hook_tree(app_dir)
     blocked = {}
     for name in names or ():
         if inputs[name] is None or used[name] is None or tree is None:

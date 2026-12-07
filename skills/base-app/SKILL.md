@@ -67,10 +67,11 @@ quick end-to-end demo. Then either:
    prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
    `live` means the app serves your HEAD commit. A `make wait:` line means it is not: commit and push
    `app/` (`uncommitted changes`, `not pushed`), or the deploy did not land (`live commit ... is not HEAD`).
-   `make smoke` runs the first example of each screen, or prints `skipped:` when this machine
-   cannot reach the app.
+   `make smoke` runs every example of each screen live, printing for each its time, any score and
+   the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
+   machine cannot reach the app.
 6. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
-   timings or that it was skipped. If `make wait` says the URL is unknown, ask the user for it;
+   lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
    never write one from the team number, namespace or cluster name.
 
 ## app/ layout
@@ -208,7 +209,9 @@ def prepare(ctx):
 ```
 
 Use it for what the model should not guess: counts, lookups, dates, totals. Standard library only.
-Errors name the line: `app/hooks.py line 12: KeyError: 'owner' (while running prepare(ctx))`.
+The platform calls only `prepare(ctx)`: any other function runs only if `prepare` calls it, and
+`make check` fails on one nothing calls. `ctx` has only `inputs`, `data()`, `text()`, `screen`,
+`site`, `app_dir` and `extra`. Errors name the line: `app/hooks.py line 12: KeyError: 'owner' (while running prepare(ctx))`.
 
 ## Recipes
 

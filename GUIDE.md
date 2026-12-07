@@ -306,6 +306,6 @@ So you can follow along in its replies:
 3. `git push`: your repo builds a new app image and rolls it out.
 4. `make wait`: waits for your repo's build and deploy, then prints the new version and your app
    URL. The harness reports both exactly as printed and never makes up a URL.
-5. `make smoke`: runs the first example of each screen against the real models and reports the
-   times. If the harness's machine cannot reach your app, it says skipped: open the app and click
+5. `make smoke`: runs every example of each screen against the real models and reports the
+   times, the start of each answer and any score. If the harness's machine cannot reach your app, it says skipped: open the app and click
    an example yourself.
