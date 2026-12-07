@@ -8,12 +8,14 @@ HASHED = ("catalog/", "examples/", "skills/")
 READ_ONLY = {"catalog", "examples", "skills", "platform", "guide-images", ".gitea"}
 SKIP_DIRS = {".git", "__pycache__", ".venv", "dist", "memory", ".superpowers", ".pytest_cache"}
 SKIP_FILES = {".DS_Store", "lab.env", "MEMORY.md", "platform/PIN", "platform/SEED"}
+# Gitea creates each team repo with a README.md before the starter is seeded into it.
+SKIP_ROOT_FILES = {"README.md"}
 SHOWN = 10
 
 
 def _keep(rel: str) -> bool:
     parts = rel.split("/")
-    return (parts[0] != "app" and rel not in SKIP_FILES and parts[-1] not in SKIP_FILES
+    return (parts[0] != "app" and rel not in SKIP_FILES | SKIP_ROOT_FILES and parts[-1] not in SKIP_FILES
             and not SKIP_DIRS & set(parts[:-1]) and not rel.endswith(".pyc"))
 
 

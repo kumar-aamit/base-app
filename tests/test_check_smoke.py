@@ -149,9 +149,19 @@ def test_seeded_repo_with_changes_only_in_app_passes(tmp_path, capsys):
     (root / "app" / "data" / "prices.csv").write_text("instrument,last\nBTC_USD,1\n")
     (root / "app" / "__pycache__").mkdir(exist_ok=True)
     (root / "lab.env").write_text("LLM_MOCK=1\n")
+    (root / "README.md").write_text("team-4\n")
     code, out = check_repo(root, capsys)
     assert code == 0, out
     assert "ok    nothing was added or changed outside app/" in out
+
+
+def test_new_readme_inside_a_seeded_folder_still_fails(tmp_path, capsys):
+    root = seeded_repo(tmp_path)
+    (root / "examples" / "trade-ticket-check").mkdir()
+    (root / "examples" / "trade-ticket-check" / "README.md").write_text("Notes.\n")
+    code, out = check_repo(root, capsys)
+    assert code == 1
+    assert "FAIL  examples/trade-ticket-check/README.md is a new file in examples/" in out
 
 
 def test_files_added_at_the_repo_root_fail_with_where_to_move_them(tmp_path, capsys):
