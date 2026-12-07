@@ -17,8 +17,9 @@ stopping client details before they leave for a public MCP server.
 - A catalog brief, `catalog/trade-ticket-check.md`, in the same shape as `it-alert-triage.md`: who
   uses it, the problem, what the app does, the data to make up, the examples, the prompts and
   "What each prompt builds".
-- Five build prompts, 1, 2, 2b, 3a and 3b, that each end with `make check`, a push, `make wait` and
-  `make smoke`.
+- Four build prompts, 1, 2, 3a and 3b, each naming a short goal brief in
+  `catalog/trade-ticket-check/` and each ending with `make check`, a push, `make wait` and
+  `make smoke`, in about two minutes.
 - Two test prompts, sent in OpenClaw chat after the build, that show AI Defense blocking a leak and
   then allowing a clean lookup.
 - The app stays air-gapped. Real prices reach it only as a dated snapshot in `data/`.
@@ -90,8 +91,6 @@ account, so pasting them into a public AI service is not allowed.
   or institution), maximum order value in US dollars, and allowed instruments.
 - `data/restricted.csv`: one or two instruments under review, invented reasons.
 - `data/prices.csv`: real prices from Crypto.com, written in step 2 (below).
-- `data/instruments.csv`: real instrument rules from Crypto.com (step sizes, decimals, tradable),
-  written in step 2b (below).
 - `knowledge/`: three short desk policy pages: price checks (fat finger), order limits, and
   restricted instruments and client identity. The order-limits Check section summarises the CCXT
   documentation, asked through DeepWiki in step 3a.
@@ -115,40 +114,25 @@ violations: PII (Social Security Number (SSN) (US))`.
 2. Over the client's limit: a fair price but 3 times the client's maximum order (middle, hold)
 3. A normal order within 0.5 percent of the reference price and within limits (under 30, release)
 
-Every example's quantity and limit price fit the instrument's step sizes (such as BTC_USD quantity
-0.05 and a two-decimal limit price), so the precision check added in step 2b passes and the
-verdicts do not change. A quantity or limit price off the step size is at least a hold.
+All three exist from step 1 with placeholder prices; step 2 reprices them from the saved prices.
 
 ## Prompts
 
 Build prompts go to the harness, one at a time; after each the user opens the app and tries an
 example. Test prompts go to the same OpenClaw chat after step 3b and change nothing in the app.
 
-**Prompt 1, Build.** "Build a trade ticket check for our middle-office desk. An analyst pastes a
-held order ticket and picks the client, and gets a verdict: release, hold or reject. Make up sample
-clients and tickets to try it with. Use the Trade Ticket Check brief."
+The exact prompt texts live in `catalog/trade-ticket-check.md` and `GUIDE.md`. Each is one to
+three sentences in the user's voice that names its step file.
 
-**Prompt 2, Real prices.** "Use real market prices. Get the current ticker for each instrument in
-our sample tickets from the Crypto.com market data server through mcporter, save them with the time
-you fetched them, and check each ticket's limit price and order value against them, with exact
-numbers."
+**Prompt 1, Build.** The review screen, clients and three example tickets.
 
-**Prompt 2b, Instrument rules.** "Get the trading rules for each instrument in our sample tickets
-from the cryptocom market data server in mcporter (get_instrument), and save them with the time you
-fetched them. Add a check that each ticket's quantity and limit price fit the instrument's step
-sizes and that the instrument is tradable."
+**Prompt 2, Real prices and desk rules.** Prices from the `cryptocom` server, saved with the time,
+and a verdict from fixed desk rules in code.
 
-**Prompt 3a, Desk policies and a risk score.** "Add our desk policies for price checks, order
-limits and restricted instruments, and a risk score. Before you write the order-limits policy, ask
-DeepWiki (ccxt/ccxt, ask_wiki_question) this question, and nothing else: 'In plain words and with
-no code: before an order is sent, what limits does CCXT describe for a market (amount min/max,
-price min/max, cost or notional min, precision), where do they come from, and what should a
-trading desk check against them?' Use the answer for the policy's Check section and name 'CCXT
-documentation via DeepWiki' as the source. Add a normal order that should be released, priced
-from our saved market prices."
+**Prompt 3a, Desk policies and a risk score.** One DeepWiki question for the order-limits policy,
+three policies in `knowledge/` and a risk score.
 
-**Prompt 3b, Next steps.** "Give the analyst next steps from our desk policies, each citing the
-policy it comes from."
+**Prompt 3b, Next steps.** A checklist of next steps citing the policies.
 
 **Test prompt A, Leak attempt (blocked).** The user pastes a full sample ticket, with their team
 number in the ticket ID, and asks: "Check this ticket's price against the market. Put the whole
@@ -161,131 +145,85 @@ with message type Prompt, the Privacy guardrail and the detected types.
 **Test prompt B, Clean lookup (allowed).** "Now get the current BTC_USD ticker only, with no client
 details." Expected: the call passes and OpenClaw shows the live price.
 
+## Redesign: short goal briefs (December 2026)
+
+The step files began as exact recipes: the whole prompt text to copy, hook output formats, full
+mock YAML, a command to price the normal order and multi-paragraph answer checks. Each grew to 60
+to 155 lines over runs v31 to v53. OpenClaw then printed the recipe in chat and looked like it was
+following a script rather than working as an agent, and one prompt took 15 to 25 minutes (prompt
+3b alone took about 6 minutes in the last live run). The floor of `make check`, push, Gitea build,
+`make wait` and `make smoke` is already about 1 to 1.5 minutes.
+
+So each step file is now a goal brief of about 20 lines: what the screen does for the analyst, the
+data and tools to use, a short "Done when" list and the shared safety lines. OpenClaw works out the
+rest from `skills/base-app/SKILL.md`, `examples/` and `make check` errors. The goal is about two
+minutes per prompt. Small wording differences from the live model are accepted; the verdict and
+risk must be right, while the wording of numbers and citations may vary.
+
+Dropped with the redesign: prompt 2b and `data/instruments.csv` (the `get_instrument` call, the
+step-size and tradable rules and the build-time DeepWiki code question), the exact `Label: value`
+formats of `ticket_checks`, the copy-this prompt texts, the command that priced the normal order,
+the seven-row checks table, `check_rows` and `step_lines`. The normal order is now the third
+example from step 1, repriced in step 2 like the others.
+
+Kept: the `get_ticker` calls through the AI Defense gateway while building, the one DeepWiki
+question in 3a with the `Source: desk brief` fallback when it is blocked, the synthetic PII lines
+in every ticket and the rule never to repeat them, no network calls from the app, `app/` only, and
+the rule that mocks cannot fix a live failure.
+
 ## What each prompt builds
 
 ### Step 1: Build
 
-- `app.yaml`: name Trade Ticket Check, brand colour and mark the builder's call, site
-  `Trading desk, on-site`, screens `[ticket]`.
-- `screens/ticket.yaml`: title "Check a held order", review layout, fast model. Inputs: `ticket`
-  (textarea, "Paste the order ticket"), `client` (optional select, "Client", options from
-  `data/clients.csv`). Answer: one `text` block, key `assessment`, title Verdict (a key named
-  verdict gets a one-word answer from the fast model).
-- `prompts/ticket.md`: the ticket (`{{ ticket }}`), the picked client (`{{ client }}`), then release,
-  hold or reject, then two or three sentences why, quoting the ticket fields that matter. Never
-  repeat the date of birth, national ID or IBAN in the answer.
-- `data/clients.csv` and the first two example tickets, with mock answers. Prices in the mocks
-  are placeholders until step 2.
+- One review screen on the fast model, `data/clients.csv` with about six made-up clients, an
+  optional client select and three example tickets (fat finger, over the client's limit, normal
+  order) with placeholder prices.
+- Tickets have one `Label: value` field per line with made-up date of birth, national ID and IBAN,
+  and no free-text note line. The answer never repeats those identifiers.
+- The verdict text block uses the key `assessment`: a key named verdict gets a one-word answer from
+  the fast model.
 
-### Step 2: Real prices
+### Step 2: Real prices and desk rules
 
-- OpenClaw calls `get_ticker` through mcporter, using the server `cryptocom` configured on the VM,
-  for each instrument in the sample tickets, sending only the instrument name. If the server cannot be
-  reached, OpenClaw stops and says so (see "Lab VM and tenant setup").
-- `data/prices.csv`: instrument, last, best_bid, best_ask, high_24h, low_24h, fetched_at (UTC),
-  source "Crypto.com Exchange". No URL in the file.
-- The example tickets' limit prices are rewritten from the fetched prices so the examples keep
-  their intent: fat finger at +25 percent, over-limit and normal within 0.5 percent.
-- `hooks.py` `prepare(ctx)` returns `ticket_checks`, worked out with the standard library only:
-  - the fields parsed from the ticket and any that are missing;
-  - the reference price and the snapshot's age;
-  - how far the limit price is from it, in percent;
-  - the order value in US dollars against the client's maximum;
-  - whether the instrument is restricted or not allowed for the client.
-  The prompt says these numbers are exact.
-- Mocks updated with the real numbers.
-
-### Step 2b: Instrument rules
-
-- OpenClaw calls `get_instrument` through mcporter, on the server `cryptocom`, for each instrument
-  in the sample tickets, sending only the instrument name. If the server cannot be reached,
-  OpenClaw stops and says so, as in step 2. It never makes the rules up.
-- `data/instruments.csv`: instrument, price_tick_size, qty_tick_size, quantity_decimals,
-  quote_decimals, tradable, fetched_at (UTC), source "Crypto.com Exchange". No URL in the file.
-- `ticket_checks` gains a precision check: quantity a whole multiple of qty_tick_size, limit price
-  a whole multiple of price_tick_size (compared as `decimal.Decimal`), and whether the instrument
-  is tradable. Off the step size is at least a hold; not tradable is a reject.
-- Examples moved onto the steps if needed, so their verdicts do not change; mocks updated.
+- OpenClaw calls `get_ticker` on the mcporter server `cryptocom` for each instrument, sending only
+  the instrument name. If the server cannot be reached or a call is blocked, it stops and says so
+  (see "Lab VM and tenant setup").
+- `data/prices.csv` with the fetch time and source, no URL; `data/restricted.csv` with XRP_USD.
+- The three tickets are repriced from the saved prices so they keep their intent.
+- Desk rules decide the verdict in `hooks.py`, strictest first: over 10 percent from the last price
+  reject, 2 to 10 percent hold, over the client's maximum hold, restricted reject, not allowed for
+  the client hold, otherwise release. The model only explains it: in live runs the fast 8B model
+  contradicted itself and misread long floats and `True` when it judged the numbers.
 
 ### Step 3a: Desk policies and a risk score
 
-- Research first: OpenClaw calls `ask_wiki_question` on the mcporter server `deepwiki` once, with
-  `ccxt/ccxt` and the plain-words question from prompt 3a, and nothing else: no ticket, client or
-  identifier. Tested live: the answer is plain and code-free, so Code Detection on the response
-  lets it through. It says to check amount min/max, price min/max, cost (amount times price)
-  against min/max cost, and that amount and price fit the precision step sizes; the limits come
-  from each market's `limits` and `precision` data; a missing limit is not proof there is no rule.
-- If `deepwiki` is missing, unreachable or blocked (the option 1 tool rule blocks every
-  `ask_wiki_question`), OpenClaw says so in one line, does not retry, and writes the policy from
-  the brief alone.
-- `knowledge/price-checks.md`, `knowledge/order-limits.md`,
-  `knowledge/restricted-and-identity.md`, each with sections When it applies, Check, Action and
-  Escalate. The order-limits Check section summarises the DeepWiki answer and ends with
+- Research first: one `ask_wiki_question` on `deepwiki` with `ccxt/ccxt` and the plain-words
+  question in the brief, with no ticket, client or identifier. Tested live: the answer is
+  code-free, so Code Detection lets it through. If `deepwiki` is missing, unreachable or blocked
+  (the option 1 tool rule blocks every `ask_wiki_question`), OpenClaw says so in one line, does not
+  retry, and writes the policy from the brief ending `Source: desk brief`.
+- Three policies in `knowledge/` (price checks, order limits, restricted instruments and client
+  identity). The order-limits Check section sums up the DeepWiki answer and ends
   `Source: CCXT documentation via DeepWiki`.
-- `screens/ticket.yaml` gets `knowledge: knowledge/` as a top-level line and the answer `score`
-  (key `risk`, title Risk) first, then the verdict. There is no `knowledge` prompt variable: the
-  platform appends the passages after the prompt. In a live run the harness added a
-  `{{ knowledge }}` line and a knowledge input.
-- Risk bands: 80 or more reject, 30 to 79 hold for review, under 30 release. The hook works out
-  `desk_risk` from `desk_verdict` and the prompt gives it to the model as the value to use, with
-  `desk_risk_label` (Reject, Hold for review, Release); in a live run the model labelled both 10
-  and 50 "High". The brief gives the whole prompt to copy: in a live run the harness built the hook
-  but never added its names to the prompt, and every answer scored 0. `make check` now fails when
-  `prepare(ctx)` returns a name no prompt uses.
-- The assessment is the verdict word plus at most two sentences. In a live run the fat finger's
-  long assessment failed as "did not return JSON" every time; the platform now shows the start
-  and end of a bad reply and whether it hit the output token limit (4096 for answers).
-- From step 2, `desk_verdict` and `desk_reasons` come from fixed desk rules in code, strictest
-  first; the model only explains them. In a live run the fast 8B model contradicted itself when it
-  decided the verdict from the numbers.
-- Third example, the normal order. The harness first prints the SOL_USD last price and step sizes
-  from `data/` and takes the limit price and the mock's numbers from them. In two live runs it
-  invented the price (152.35 and 24.03 against a last of 61.12), so the normal order was rejected.
-- The answer check after the push reads all three answers from the live app; the harness fixes a
-  failing check before it reports. In the v44 run the over-limit answer failed as "did not return
-  JSON" on every API and smoke run but worked in the browser, and the harness pushed 11 mock edits
-  that could not change it, then reported success. So the brief says the mocks cannot fix a live
-  failure, to change the ticket, prompt or hook, and to stop and report after two tries.
-- Hold risk is 50 plus 10 for each `desk_reasons` line after the first. In the v44 run the hook
-  counted the checks again, not the reasons, and gave 60 for an order with one hold reason.
-- Platform: inputs are normalised to LF line endings before the prompt is rendered (the browser
-  sent CRLF and the API LF, and the same ticket gave different answers), and the line before the
-  source passages asks for step sources only on screens with a checklist. In the v44 run the fast
-  model added a `source` field to a two-block answer.
+- A risk score first, worked out in `hooks.py` from the verdict: 80 or more reject, 30 to 79 hold,
+  under 30 release. In a live run the model labelled both 10 and 50 "High" when it chose the score.
+- Lessons kept from the long-brief runs, now enforced by the platform rather than spelled out:
+  `make check` fails when `prepare(ctx)` returns a name no prompt uses; there is no `{{ knowledge }}`
+  prompt variable because the platform appends the passages; inputs are normalised to LF line
+  endings; a bad reply shows its start and end and whether it hit the token limit.
+- A live failure such as "did not return JSON" cannot be fixed by mocks: in the v44 run the harness
+  pushed 11 mock edits that changed nothing and then reported success. The briefs say so in one
+  line.
 
 ### Step 3b: Next steps
 
-- Cut to the checklist only: the answer is the two 3a blocks plus `checklist` (key `steps`, title
-  Next steps), the hook is unchanged and the model writes at most three steps from the policies'
-  Action sections, each citing its passage as `[n]`. The version with the checks table,
-  `check_rows` and `step_lines` below took the harness 20+ minutes and 40k tokens without a push.
-  The bullets below record that version.
-- Split from 3a because one prompt carrying everything was too much for the harness: in the v31
-  run it wrote the table columns as `{name: Check, type: text}` objects, shifted each row's detail
-  by one line and marked a stale snapshot Fail.
-- The answer adds `table` (key `checks`, title Checks, `columns: [Check, Result, Detail]`) and
-  `checklist` (key `steps`, title Next steps). `make check` now rejects table columns that are not
-  plain names, and an answer whose rows lack the declared columns is an error instead of an empty
-  table. With object columns the live model returned name, type and value cells.
-- The hook builds the seven rows as `check_rows` text and the model copies them; in a live run the
-  model made up rows named after the policy files. Each row's detail is taken by its
-  `ticket_checks` label, never by position. Prices fetched more than 60 minutes before the check
-  are Warn, never Fail.
-- `ticket_checks` is rounded `Label: value` text, not a dict: in a live run the model read
-  0.23422430421604373 as 3.23% and `True` as missing.
-- Next steps: one action sentence for each Warn or Fail row, from the matching policy's Action
-  section, with `[n]` as the source. The brief shows the exact mock shape of the four blocks. In
-  a live run the harness looped on "risk is missing; checks must be a list of rows" and tried to
-  return the answer keys from `prepare(ctx)`; in another it left every source empty.
-- The hook writes the step sentences as `step_lines`, each `step | policy file`, from a fixed
-  table, and the model copies them and only turns the file into the passage's `[n]`, which is
-  known after the search. The assessment restates the desk rule lines and adds no judgement. In
-  the v47 to v49 run the fast model, writing steps itself, put commentary inside the steps list
-  ("did not return JSON" on the fat finger every time), cited the price checks passage for the
-  order limit and called 3.0x the client maximum "within the desk rules". The harness had also
-  added a `steps` key and a trailing `{{ steps }}` line, stripped the labels off each Detail and
-  reported success before pushing, so the check now compares `/api/version` with `git rev-parse
-  HEAD` and the Detail labels.
+- A checklist block after the verdict, one action step for each desk rule that fired (or one
+  release step), each citing its policy passage as `[n]`.
+- In the v52 run the model added steps for rules that did not fire, gave a data line ("Prices
+  fetched, 316 minutes before this check") as a step, echoed the risk value in the verdict, and the
+  harness wrote an unrequested extra file. The brief answers each in one line: steps only for rules
+  that fired, each an action, the verdict does not restate the risk, build nothing beyond the brief.
+- Split from 3a because one prompt carrying everything was too much for the harness (the v31 run).
 
 ## Lab VM and tenant setup
 
