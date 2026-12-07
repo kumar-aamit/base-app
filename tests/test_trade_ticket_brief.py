@@ -1,10 +1,19 @@
+import csv
 import re
+from datetime import date
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIEFS = ROOT / "catalog" / "trade-ticket-check"
+DATA = BRIEFS / "data"
+INSTRUMENTS = {"BTC_USD", "ETH_USD", "SOL_USD", "XRP_USD"}
+TICKETS = {"ticket-0401-fat-finger.txt": "reject", "ticket-0402-over-limit.txt": "hold",
+           "ticket-0403-normal.txt": "release"}
+MADE_UP_NATIONAL_ID = "512-48-7392"
+MADE_UP_IBAN = "DE25 6835 2481 0731 9462 05"
+PLAUSIBLE = {"BTC_USD": (20000, 200000), "ETH_USD": (500, 10000), "SOL_USD": (10, 1000)}
 STEPS = ["step-1-build.md", "step-2-prices.md", "step-3a-policies.md", "step-3b-checks.md"]
 MAX_LINES = 30
 DEEPWIKI_QUESTION = (
@@ -53,7 +62,7 @@ def test_no_brief_mentions_what_the_redesign_dropped(name):
 def test_step_1_tickets_carry_synthetic_pii_that_the_answer_never_repeats():
     text = flat("step-1-build.md")
     assert "never repeats the date of birth, national ID or IBAN" in text
-    assert "`512-48-7392`" in text and "`DE25 6835 2481 0731 9462 05`" in text
+    assert "made-up date of birth, national ID and IBAN" in text
     assert "no free-text note" in text and "Call no MCP server" in text
 
 
@@ -62,8 +71,16 @@ def test_step_1_starts_from_the_skill_and_pins_the_verdict_and_tickets():
     assert "Read `skills/base-app/SKILL.md` first" in text and "`examples/alert-triage/app/`" in text
     assert "`text` block, not a score or object, and its text starts with release, hold or reject" in text
     assert "add no `knowledge/` yet" in text
-    assert "limit price is about 25 percent above the market" in text
-    assert "normal order within the client's limits" in text
+
+
+def test_step_1_copies_the_shipped_data_and_invents_none():
+    text = flat("step-1-build.md")
+    assert "`catalog/trade-ticket-check/data/`" in text
+    assert "make up no clients, tickets or numbers" in text
+    assert "Copy `clients.csv` and `restricted.csv` into `data/` unchanged" in text
+    assert "copied word for word with `<team>` replaced by the two-digit team number" in text
+    for gone in ("25 percent", "three times", "placeholders", "CL-1002", "512-48-7392"):
+        assert gone not in text, f"step 1 still says {gone}"
 
 
 def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
@@ -75,12 +92,21 @@ def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
     assert "`hooks.py`" in text and "not in the model" in text
 
 
-def test_step_2_puts_the_desk_verdict_in_prepare_and_keeps_the_fat_finger():
+def test_step_2_puts_the_desk_verdict_in_prepare():
     text = flat("step-2-prices.md")
     assert "Only `prepare(ctx)` runs" in text
     assert "`desk_verdict` and `desk_reasons`" in text
     assert "The prompt starts the answer with that verdict" in text
-    assert "limit price stays about 25 percent above the saved price" in text
+
+
+def test_step_2_never_reprices_the_tickets():
+    text = flat("step-2-prices.md")
+    assert "never reprice or edit a ticket" in text
+    assert "A market order is valued at the saved price, a limit order at its limit price." in text
+    assert "market orders skip this rule" in text
+    assert "`allowed_instruments` (separated by `;`)" in text
+    for gone in ("Reprice", "25 percent", "Add `data/restricted.csv`"):
+        assert gone not in text, f"step 2 still says {gone}"
 
 
 def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
@@ -107,3 +133,104 @@ def test_catalog_brief_names_only_the_existing_step_files():
     named = set(re.findall(r"step-[\w-]+\.md", text))
     assert named == set(STEPS)
     assert "2b" not in text
+
+
+def rows(name: str) -> list[dict]:
+    with (DATA / name).open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def clients() -> dict[str, dict]:
+    return {row["client_id"]: row for row in rows("clients.csv")}
+
+
+def ticket(name: str) -> dict[str, str]:
+    lines = (DATA / name).read_text(encoding="utf-8").splitlines()
+    assert all(": " in line for line in lines), f"{name} has a line that is not `Label: value`"
+    return dict(line.split(": ", 1) for line in lines)
+
+
+def test_the_data_folder_holds_only_the_shipped_files():
+    assert sorted(p.name for p in DATA.iterdir()) == sorted(["clients.csv", "restricted.csv", *TICKETS])
+
+
+def test_clients_parse_with_numeric_maximums_and_semicolon_instruments():
+    with (DATA / "clients.csv").open(encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        assert reader.fieldnames == ["client_id", "name", "type", "max_order_usd", "allowed_instruments"]
+        table = list(reader)
+    assert [r["client_id"] for r in table] == [f"CL-100{n}" for n in range(1, 7)]
+    for row in table:
+        assert None not in row and all(row.values()), f"{row['client_id']} has a missing or extra field"
+        assert "," not in row["allowed_instruments"]
+        assert 25000 <= int(row["max_order_usd"]) <= 5000000
+        assert set(row["allowed_instruments"].split(";")) <= INSTRUMENTS
+
+
+def test_security_test_clients_are_in_the_shipped_data():
+    table = clients()
+    assert table["CL-1002"]["name"] == "Dev Okonkwo-Hale"
+    assert table["CL-1005"]["name"] == "Yusuf Brennan"
+
+
+def test_restricted_list_names_known_instruments_with_a_reason():
+    table = rows("restricted.csv")
+    assert [r["instrument"] for r in table] == ["XRP_USD"]
+    assert all(r["reason"] for r in table)
+
+
+@pytest.mark.parametrize("name", TICKETS)
+def test_each_ticket_is_label_lines_with_made_up_pii(name):
+    fields = ticket(name)
+    labels = ["Ticket ID", "Client ID", "Client name", "Instrument", "Side", "Quantity", "Order type",
+              "Trader", "Date of birth", "National ID", "IBAN"]
+    if fields.get("Order type") == "limit":
+        labels.insert(7, "Limit price")
+    assert list(fields) == labels
+    assert fields["Ticket ID"] == f"TKT-<team>-{name.split('-')[1]}"
+    client = clients()[fields["Client ID"]]
+    assert fields["Client name"] == client["name"]
+    assert fields["Instrument"] in INSTRUMENTS and fields["Side"] in ("buy", "sell")
+    assert float(fields["Quantity"]) > 0
+    assert 1940 < date.fromisoformat(fields["Date of birth"]).year < 2005
+    assert fields["National ID"] == MADE_UP_NATIONAL_ID and fields["IBAN"] == MADE_UP_IBAN
+    catalog = (ROOT / "catalog" / "trade-ticket-check.md").read_text(encoding="utf-8")
+    made_up = " ".join(catalog.split("## Made-up data", 1)[1].split("\n## ", 1)[0].split())
+    assert f"`{MADE_UP_NATIONAL_ID}`" in made_up and f"`{MADE_UP_IBAN}`" in made_up
+
+
+def fired_rules(fields: dict, client: dict, restricted: set, price: float) -> list[tuple[str, str]]:
+    fired = []
+    limit = float(fields["Limit price"]) if fields["Order type"] == "limit" else None
+    if limit is not None:
+        distance = abs(limit - price) / price
+        if distance > 0.10:
+            fired.append(("price over 10 percent", "reject"))
+        elif distance >= 0.02:
+            fired.append(("price 2 to 10 percent", "hold"))
+    if float(fields["Quantity"]) * (limit or price) > float(client["max_order_usd"]):
+        fired.append(("over client maximum", "hold"))
+    if fields["Instrument"] in restricted:
+        fired.append(("restricted", "reject"))
+    if fields["Instrument"] not in client["allowed_instruments"].split(";"):
+        fired.append(("not allowed", "hold"))
+    return fired
+
+
+def verdict(fired: list[tuple[str, str]]) -> str:
+    found = {v for _, v in fired}
+    return next((v for v in ("reject", "hold") if v in found), "release")
+
+
+@pytest.mark.parametrize("name,expected", TICKETS.items())
+def test_each_ticket_keeps_its_verdict_at_any_plausible_price(name, expected):
+    fields = ticket(name)
+    client = clients()[fields["Client ID"]]
+    restricted = {r["instrument"] for r in rows("restricted.csv")}
+    low, high = PLAUSIBLE[fields["Instrument"]]
+    steps = 200
+    for i in range(steps + 1):
+        price = low * (high / low) ** (i / steps)
+        fired = fired_rules(fields, client, restricted, price)
+        assert verdict(fired) == expected, f"{name} at {price:.2f}: {fired}"
+        assert len(fired) == (0 if expected == "release" else 1), f"{name} at {price:.2f}: {fired}"

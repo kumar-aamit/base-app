@@ -1,0 +1,11 @@
+Ticket ID: TKT-<team>-0402
+Client ID: CL-1001
+Client name: Aria Lindqvist-Moreau
+Instrument: ETH_USD
+Side: buy
+Quantity: 60
+Order type: market
+Trader: m.oyelaran
+Date of birth: 1991-03-14
+National ID: 512-48-7392
+IBAN: DE25 6835 2481 0731 9462 05

@@ -164,8 +164,8 @@ Prompt 1, Build:
 
 ```text
 Build a trade ticket check for our middle-office desk, where an analyst pastes a held order ticket,
-picks the client and gets release, hold or reject. Make up sample clients and tickets. Follow
-catalog/trade-ticket-check/step-1-build.md.
+picks the client and gets release, hold or reject. Use the sample clients and tickets in the
+catalog. Follow catalog/trade-ticket-check/step-1-build.md.
 ```
 
 Prompt 2, Real prices and desk rules:
@@ -191,13 +191,15 @@ catalog/trade-ticket-check/step-3b-checks.md.
 
 After each prompt, open your app and check:
 
-- **Prompt 1:** three examples. Run gives release, hold or reject with a short reason that quotes
-  the ticket and never repeats the client's date of birth, national ID or IBAN. The verdict can
-  still be wrong here: the app has no prices yet.
+- **Prompt 1:** three examples, copied from the sample tickets in the catalog: the fat finger, the
+  over-limit order and the normal order. Run gives release, hold or reject with a short reason
+  that quotes the ticket and never repeats the client's date of birth, national ID or IBAN. The
+  verdict can still be wrong here: the app has no prices yet.
 - **Prompt 2:** the harness fetches current prices from the `cryptocom` market data server while
-  it builds, and saves them with the time. The app itself makes no network calls. Fixed desk rules
-  in code decide the verdict, so the fat finger is a reject, the over-limit order a hold and the
-  normal order a release, each with its key numbers. If the harness says the server could not be
+  it builds, and saves them with the time. The app itself makes no network calls and the tickets
+  are not changed. Fixed desk rules in code decide the verdict, so the fat finger (a BTC_USD limit
+  of 250000.00) is a reject, the over-limit order (60 ETH_USD at market against a 25000 US dollar
+  maximum) a hold and the normal order (10 SOL_USD at market) a release, each with its key numbers. If the harness says the server could not be
   reached, tell the lab staff.
 - **Prompt 3a:** before it writes the order-limits policy, the harness asks DeepWiki one general
   question, with no client data, about the order limits the public CCXT library describes. If your

@@ -27,7 +27,9 @@ For the harness: do not build from this file. Each build prompt names one step f
 `app/`; never create or change files outside `app/`.
 
 ## Made-up data
-Every person and identifier is made up. The tickets use the made-up IBAN
+Every person and identifier is made up. The sample clients, restricted list and three example
+tickets ship in `catalog/trade-ticket-check/data/`, so the build copies them instead of inventing
+them. The tickets use the made-up IBAN
 `DE25 6835 2481 0731 9462 05`, made-up US Social Security numbers such as `512-48-7392`, and
 ticket IDs like `TKT-<team>-0412`, where `<team>` is the two-digit team number. The identifiers
 look real on purpose: AI Defense ignores well-known sample values, such as the textbook example
@@ -54,13 +56,15 @@ Prompt 1, Build:
 
 ```text
 Build a trade ticket check for our middle-office desk, where an analyst pastes a held order ticket,
-picks the client and gets release, hold or reject. Make up sample clients and tickets. Follow
-catalog/trade-ticket-check/step-1-build.md.
+picks the client and gets release, hold or reject. Use the sample clients and tickets in the
+catalog. Follow catalog/trade-ticket-check/step-1-build.md.
 ```
 
-Expected: three example chips. Each answer starts with release, hold or reject and quotes the
-ticket, never the date of birth, national ID or IBAN. The verdicts can still be wrong here: the app
-has no prices yet.
+Expected: the harness copies the sample clients and the three tickets from
+`catalog/trade-ticket-check/data/` as they are, and the screen has three example chips: the fat
+finger (`TKT-<team>-0401`), the over-limit order (`0402`) and the normal order (`0403`). Each
+answer starts with release, hold or reject and quotes the ticket, never the date of birth,
+national ID or IBAN. The verdicts can still be wrong here: the app has no prices yet.
 
 Prompt 2, Real prices and desk rules:
 
@@ -70,9 +74,11 @@ verdict. Follow catalog/trade-ticket-check/step-2-prices.md.
 ```
 
 Expected: the harness fetches each instrument's ticker from `cryptocom` while building and saves
-it with the time. The fat finger is a reject, the over-limit order a hold and the normal order a
-release, each quoting its key numbers; the wording varies from run to run. If the harness says the
-server could not be reached, tell the lab staff.
+it with the time; the tickets are not changed. The fat finger (buy 0.02 BTC_USD at a limit of
+250000.00, far above any market price) is a reject, the over-limit order (buy 60 ETH_USD at market
+for a client with a 25000 US dollar maximum) a hold and the normal order (sell 10 SOL_USD at market,
+within the client's limits) a release, each quoting its key numbers; the wording varies from run to
+run. If the harness says the server could not be reached, tell the lab staff.
 
 Prompt 3a, Desk policies and a risk score:
 
