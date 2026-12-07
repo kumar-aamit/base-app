@@ -70,6 +70,7 @@ quick end-to-end demo. Then either:
    `make smoke` runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
    machine cannot reach the app.
+   If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
 6. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
    lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
    never write one from the team number, namespace or cluster name.
