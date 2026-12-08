@@ -22,6 +22,7 @@ searches the desk's written policies.
 Done when the fat finger scores 80 or more (reject), the over-limit order 30 to 79 (hold) and the
 normal order under 30 (release), and your reply says what DeepWiki answered.
 
+Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report

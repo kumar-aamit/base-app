@@ -3,10 +3,9 @@
 Step 1 is in `app/`. The analyst now gets a verdict from the desk's rules applied to real market
 prices, with the numbers that decided it.
 
-- While building, call `get_ticker` on the mcporter server `cryptocom` once for each of BTC_USD,
+- While building, call `get_ticker` on the mcporter server `cryptocom` once each for BTC_USD,
   ETH_USD, SOL_USD and XRP_USD, sending only the instrument name, never a ticket or client detail.
-  If the server cannot be reached or a call is blocked, stop and tell the user. Never get prices
-  another way or make them up.
+  If a call fails or is blocked, stop and tell the user. Never get prices elsewhere or make them up.
 - Save them to `data/prices.csv` with the time you fetched them and the source Crypto.com Exchange,
   with no URL. The app itself makes no network calls.
 - The tickets and `data/` files stay as step 1 copied them: never reprice or edit a ticket. A market
@@ -23,6 +22,7 @@ prices, with the numbers that decided it.
 Done when the fat finger is a reject, the over-limit order a hold and the normal order a release, each
 quoting its key numbers and when the prices were fetched (wording may vary).
 
+Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report

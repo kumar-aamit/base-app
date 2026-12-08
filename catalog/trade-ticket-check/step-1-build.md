@@ -12,9 +12,8 @@ out of `app/`, then build one review screen on the fast model named Trade Ticket
 - The three examples are `ticket-0401-fat-finger.txt`, `ticket-0402-over-limit.txt` and
   `ticket-0403-normal.txt` there, each ticket copied word for word with `<team>` replaced by the
   two-digit team number, such as 03, as a YAML `|` block with real line breaks, never `\n`. Each
-  example also picks that ticket's client in the client select.
-- Each ticket has one `Label: value` field per line and no free-text note, including a made-up date
-  of birth, national ID and IBAN.
+  ticket has one `Label: value` field per line and no free-text note, including a made-up date of
+  birth, national ID and IBAN. Each example also picks that ticket's client in the client select.
 - The answer never repeats the date of birth, national ID or IBAN, only whether each is present.
 - Call the verdict text block `assessment`, since a key named verdict gets a one-word answer. It is a
   `text` block, not a score or object, and its text starts with release, hold or reject.
@@ -23,6 +22,7 @@ out of `app/`, then build one review screen on the fast model named Trade Ticket
 Done when the screen has three example chips and each live answer starts with release, hold or reject
 and quotes the instrument, side, quantity and, for a limit order, the limit price.
 
+Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report
