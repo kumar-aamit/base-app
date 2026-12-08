@@ -17,7 +17,8 @@ desk policies, each citing its policy as `[n]`.
 Done when every example keeps its risk and verdict and `make smoke` shows at most three steps for
 each example, each an action whose source is the policy that covers that rule (wording may vary).
 Every file cited in the `make smoke` steps lines is the policy that covers that step's rule; a wrong
-file is a failure to fix, not minor. Your final reply lists the steps exactly as `make smoke` printed them.
+file is a failure to fix, not minor. Your final reply lists the steps exactly as `make smoke`
+printed them.
 
 Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
