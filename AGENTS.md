@@ -1,5 +1,5 @@
 # base-app rules
-1. Before any change to app/, read skills/base-app/SKILL.md and the closest example in examples/. Never invent fields or file layouts: make check is the authority.
+1. Before any change to app/, read skills/base-app/SKILL.md and the closest example in examples/. Never invent fields or file layouts: make check is the authority. Use examples/ silently: never tell the user what you compared or that files match; report only what you changed and the make ship result.
 2. Your app is app/. Edit nothing outside it.
 3. app/ starts as NetConf Guard, a working app that is live after the first deploy. Either change it, or build a new app from the user's idea or a brief in catalog/: then first delete everything in app/ and build from scratch, copying patterns from examples/ (alert-triage, netconf-guard). Never mix the two apps.
 4. Every screen uses one layout. This platform version has review; workspace and assistant come later.

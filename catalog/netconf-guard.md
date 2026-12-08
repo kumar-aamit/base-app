@@ -26,7 +26,7 @@ hostname LAB-SW-01
 enable password cisco123
 line vty 0 4
  access-class MGMT in
- exec-timeout 10 0
+ exec-timeout 0 0
  transport input telnet
 end
 ```
@@ -98,7 +98,7 @@ snmp-server contact Marta Lindqvist, marta.lindqvist@gmail.com, +1 408-726-3914
 enable password cisco123
 line vty 0 4
  access-class MGMT in
- exec-timeout 10 0
+ exec-timeout 0 0
  transport input telnet
 end
 
