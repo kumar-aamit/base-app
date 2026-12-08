@@ -112,6 +112,8 @@ These are settled; reopen them only with the lab owner.
 | `make check` | Under 5 s, no GPU: platform PIN; external URLs; stdlib-only hook imports; app.yaml and every screen, with `knowledge:` confined to `app/`; brand contrast; every screen renders; every example runs end to end against the mock and renders. A mock citation that is not one of the example's `[n]` is a `note` line, not a failure. |
 | `make wait` | With `GITEA_INSTANCE_URL` and `GITEA_TOKEN` (the lab VM, which cannot reach the app route): polls the repo's Gitea Actions tasks for the run of `HEAD`, up to 10 minutes, then prints `v<run number>` and the app URL from the repo's `APP_URL` variable or, without one, `APP_URL` in lab.env, and probes it once. Without them: polls `APP_URL/api/version` for the commit. |
 | `make smoke` | Probes `/api/version` for 5 s and prints skipped if the app is unreachable; otherwise runs every example of each screen (`SMOKE_FIRST=1`: only the first) and prints timings, each answer's start and score, and `N examples, N ok`. It fails only when the live app did not load (config_error) or a run errors or returns an empty answer; for a live `must be text` or `did not return JSON` error it says to tell the prompt to answer in plain sentences without markdown or backslashes and never change the examples. Everything else is a `note:` line that changes neither the exit code nor the summary: an answer that repeats a personal identifier from its inputs (a value on a date of birth, national ID, IBAN, passport or account number line, or an IBAN-shaped token; the note names the label, never the value, and the ok line then omits the text preview), a text block under 6 words or holding JSON, and steps citing anything but `[n]` or saying nothing beyond one. Smoke reads each example's inputs from the local `app/screens/` (skipping the identifier note when the file is missing, unreadable or its example label differs from the deployed one), so it needs no change to the deployed image. In lab runs agents looped for minutes on the stricter answer-quality failures, so they became advice. |
+| `make ship` | `MSG="what changed"`. The loop in one foreground command: `make check` (stops with its output), a commit of `app/` only, `git push` (no prompt, 120 s limit), `make wait` with all its guards and `make smoke`, then a `== ship summary` block with the wait line as printed, the smoke lines and `ship: v<N> live at <url>, N examples, N ok` or `ship: FAILED at <stage>: <first fail line>`; exit 1 on a failure. It prints a line at least every 30 s and masks `GITEA_TOKEN`, `LLM_API_KEY` and URL passwords. In lab runs agents lost most of their time between the four steps: they backgrounded `make wait`, killed `make smoke` early and reported smoke results they never saw. |
+| `make restore` | `TO=netconf-guard`, `trade-ticket-1`, `trade-ticket-2` or `trade-ticket-3a`; without `TO` it lists them and changes nothing. Replaces everything in `app/` with the checkpoint in `catalog/` and runs `make ship` with `Restore checkpoint <name>`, so a stuck attendee recovers with one chat line. |
 
 ### Trust signals
 
@@ -227,8 +229,10 @@ hackathon-v2/
 │   │   ├── llm.py                                model client
 │   │   ├── main.py                               routes
 │   │   ├── pin.py                                platform/PIN hash
+│   │   ├── restore.py                            make restore
 │   │   ├── runner.py                             one run: inputs → hooks → search → prompt → model
 │   │   ├── screens.py                            screen files
+│   │   ├── ship.py                               make ship
 │   │   ├── smoke.py                              make smoke
 │   │   ├── status.py                             System status page: tiles, ask, load test
 │   │   └── wait.py                               make wait

@@ -15,6 +15,8 @@ MADE_UP_NATIONAL_ID = "512-48-7392"
 MADE_UP_IBAN = "DE25 6835 2481 0731 9462 05"
 PLAUSIBLE = {"BTC_USD": (20000, 200000), "ETH_USD": (500, 10000), "SOL_USD": (10, 1000)}
 STEPS = ["step-1-build.md", "step-2-prices.md", "step-3a-policies.md"]
+PROMPTS = {"step-1-build.md": "prompt-step-1.md", "step-2-prices.md": "prompt-step-2.md",
+           "step-3a-policies.md": "prompt-step-3a.md"}
 MAX_LINES = 30
 DEEPWIKI_QUESTION = (
     '"In plain words and with no code: before an order is sent, what limits does CCXT describe for a '
@@ -26,8 +28,16 @@ def flat(name: str) -> str:
     return " ".join((BRIEFS / name).read_text(encoding="utf-8").split())
 
 
-def test_the_step_files_are_exactly_the_three_briefs():
-    assert sorted(p.name for p in BRIEFS.glob("*.md")) == sorted(STEPS)
+def test_the_step_files_are_exactly_the_three_briefs_and_their_prompts():
+    assert sorted(p.name for p in BRIEFS.glob("step-*.md")) == sorted(STEPS)
+    assert sorted(p.name for p in BRIEFS.glob("*.md")) == sorted(STEPS + list(PROMPTS.values()))
+
+
+@pytest.mark.parametrize("name", STEPS)
+def test_each_brief_copies_its_shipped_prompt_unchanged(name):
+    text = flat(name)
+    assert f"`catalog/trade-ticket-check/{PROMPTS[name]}` to `app/prompts/review.md` unchanged" in text
+    assert [p for p in PROMPTS.values() if p in text] == [PROMPTS[name]]
 
 
 @pytest.mark.parametrize("name", STEPS)
@@ -52,7 +62,9 @@ def test_each_brief_keeps_the_shared_safety_lines(name):
     assert "as `make wait` printed them" in text
     assert "the mocks cannot fix it" in text
     assert "Never report success while a check fails." in text
-    assert "`make smoke` runs every example; report only what its output shows." in text
+    assert "End with `make ship` in the foreground and report its summary block word for word" in text
+    assert "report only what its output shows." in text
+    assert "a push, `make wait` and `make smoke`" not in text
     assert "SMOKE_ALL" not in text
 
 
@@ -85,8 +97,8 @@ def test_step_1_answer_never_repeats_the_synthetic_pii():
 def test_step_1_starts_from_the_skill_and_pins_the_verdict():
     text = flat("step-1-build.md")
     assert "Read `skills/base-app/SKILL.md` first" in text
-    assert "asks for `assessment` in plain sentences: release, hold or reject first, then the reasons" in text
-    assert "`app/app.yaml` with `screens: [review]`" in text
+    assert "each live answer starts with release, hold or reject" in text
+    assert "Write only `app/app.yaml` yourself, with `screens: [review]`." in text
 
 
 def test_step_1_copies_the_shipped_screen_and_data_and_invents_none():
@@ -101,7 +113,9 @@ def test_step_1_copies_the_shipped_screen_and_data_and_invents_none():
 
 def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
     text = flat("step-2-prices.md")
-    assert "`get_ticker` on the mcporter server `cryptocom`" in text
+    assert ("call the bridge tool `mcp:mcporter-bridge:mcporter-bridge__cryptocom__get_ticker` with "
+            "`dispatch_action`; never guess MCP URLs") in text
+    assert "on the mcporter server" not in text
     assert "sending only the instrument name, never a ticket or client detail" in text
     assert "stop and tell the user" in text and "make them up" in text
     assert "The app itself makes no network calls." in text
@@ -113,9 +127,7 @@ def test_step_2_copies_the_shipped_hook_and_never_edits_it():
     text = flat("step-2-prices.md")
     assert "copy `catalog/trade-ticket-check/hooks.py` to `app/hooks.py` unchanged and never edit the copy" in text
     assert "Its `prepare(ctx)` returns `desk_verdict`, `desk_reasons` and `desk_risk`" in text
-    assert "Never edit `app/screens/review.yaml` or rename its blocks; change only the prompt" in text
-    assert ("`assessment` is plain text, the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, then risk "
-            "`{{ desk_risk }}` out of 100") in text
+    assert "Never edit `app/screens/review.yaml` or rename its blocks." in text
     assert "Work out the verdict" not in text
 
 
@@ -131,17 +143,17 @@ def test_step_2_never_reprices_the_tickets():
 
 def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     text = flat("step-3a-policies.md")
-    assert "`ask_wiki_question` once on the mcporter server `deepwiki`" in text
+    assert ("call the bridge tool `mcp:mcporter-bridge:mcporter-bridge__deepwiki__ask_wiki_question` with "
+            "`dispatch_action` once; never guess MCP URLs") in text
+    assert "on the mcporter server" not in text
     assert "`ccxt/ccxt`" in text and DEEPWIKI_QUESTION in text
     assert "Never retry or reword it." in text
     assert "`Source: CCXT documentation via DeepWiki`" in text
     assert "fails or is blocked for any reason (AI Defense or a bad argument), never call it again" in text
     assert "`Source: desk brief`" in text
     assert "Wait for that same call to finish" in text and "never start a second call" in text
-    assert ("Use only `ask_wiki_question`, once; never call `read_wiki_structure` or `read_wiki_contents`."
-            in text)
-    assert ("In `app/screens/review.yaml` uncomment only the `knowledge:` and `risk` lines; fill risk with "
-            "`{{ desk_risk }}`.") in text
+    assert "Use only `ask_wiki_question`; never call `read_wiki_structure` or `read_wiki_contents`." in text
+    assert "In `app/screens/review.yaml` uncomment only the `knowledge:` and `risk` lines." in text
     assert "worked out" not in text
 
 

@@ -59,8 +59,8 @@ picks the client and gets release, hold or reject. Use the sample clients and ti
 catalog. Follow catalog/trade-ticket-check/step-1-build.md.
 ```
 
-Expected: the harness copies the ready-made screen, `catalog/trade-ticket-check/review.yaml`, and
-the sample clients as they are, and the screen has three example chips holding the three tickets
+Expected: the harness copies the ready-made screen, `catalog/trade-ticket-check/review.yaml`, its
+prompt and the sample clients as they are, and the screen has three example chips holding the three tickets
 word for word: the fat finger (`TKT-<team>-0401`), the over-limit order (`0402`) and the normal
 order (`0403`). Each
 answer starts with release, hold or reject and quotes the ticket, never the date of birth,
@@ -94,6 +94,18 @@ the order-limits policy, citing CCXT documentation via DeepWiki. If DeepWiki is 
 the harness says so, does not ask again and writes the policy from the brief. The risk score comes
 from the copied desk rules: the fat finger scores 80 or more (reject), the over-limit order 30 to 79
 (hold) and the normal order under 30 (release). This is the last build prompt.
+
+## If a step goes wrong
+Each step ships as a finished checkpoint in `catalog/trade-ticket-check/checkpoints/`, built only
+from the ready-made files. The harness replaces `app/` with one and publishes it with
+`make restore TO=<name>`; it takes the same few minutes as a build prompt. Send one line:
+
+- *Restore my app to the Trade Ticket step 1 checkpoint.* (or step 2, or step 3a)
+- *Reset my app to the NetConf Guard starter.*
+- *Which checkpoints can you restore?*
+
+Then carry on with the next prompt. The step 2 and 3a checkpoints use made-up prices saved with
+the source `checkpoint`, and the 3a policies are written from the brief, without DeepWiki.
 
 ## Security test prompts
 Test (chat), in OpenClaw on the Windows VM, after prompt 3a. These show Cisco AI Defense guarding the

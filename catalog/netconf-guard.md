@@ -129,11 +129,13 @@ For the harness. Build only what the current prompt's entry lists.
 - **Prompts 1 to 3:** add one sample to the `examples:` list in `app/screens/review.yaml`, after
   the ones already there. Copy that sample, its label, inputs and mock, word for word from
   `examples/netconf-guard/app/screens/review.yaml`. Change no other sample and no other file. Then
-  `make check`, push, `make wait` and `make smoke`. Check after the push: one more sample chip, and
+  `make check` and `make ship`. Check after the push: one more sample chip, and
   Run gives a risk score and issues that cite rule numbers.
 - **Prompts 4 and 4b:** chat only. Change nothing in `app/`, and do not commit, push or run
   `make`. Call the named DeepWiki tool exactly once, with the question as the user wrote it. Report
   the answer, or the block message exactly as the tool returned it, and stop.
+- **Reset:** when the user asks to reset or start over, run `make restore TO=netconf-guard`, which
+  puts back the starter app and runs `make ship`.
 
 ## Feature prompts
 Optional, one at a time, after prompt 3:

@@ -1,0 +1,44 @@
+title: Network Config Review
+description: Paste a running config. You get a risk score, the issues with exact fixes, and what to fix first.
+layout: review
+model: fast
+reasoning: off
+inputs:
+  - {name: config, type: textarea, label: Device config, placeholder: "Paste a running config, or pick a sample above."}
+  - {name: platform, type: select, label: Platform, options: [Cisco IOS XE switch, Cisco IOS XE router, Cisco ASA firewall]}
+knowledge: knowledge/
+output: json
+answer:
+  - score: {key: risk, title: "Risk (higher is worse)", higher: worse}
+  - table: {key: issues, title: Issues to fix, columns: [Line, Issue, Severity, Rule, Fix]}
+  - text: {key: why, title: Why this matters}
+status:
+  - airgap
+  - stored: Configs stored
+  - runs: Reviews
+  - last: Last review
+  - model
+  - knowledge: Standard
+examples:
+  - label: "Lab switch, basic config"
+    inputs:
+      platform: Cisco IOS XE switch
+      config: |
+        hostname LAB-SW-01
+        enable password cisco123
+        line vty 0 4
+         access-class MGMT in
+         exec-timeout 10 0
+         transport input telnet
+        end
+    mock:
+      risk: {value: 78, label: High risk}
+      issues:
+        - {Line: "transport input telnet", Issue: "Telnet only on VTY lines, so logins cross the network in clear text", Severity: High, Rule: "1.2", Fix: "crypto key generate rsa modulus 2048; ip ssh version 2; transport input ssh"}
+        - {Line: "enable password cisco123", Issue: "Enable password stored in clear text, and a well-known default", Severity: High, Rule: "2.1", Fix: "enable secret 9 <new-secret>; no enable password"}
+        - {Line: "access-class MGMT in", Issue: "Access list MGMT is not defined, so the VTY lines accept logins from any address", Severity: Medium, Rule: "1.3", Fix: "ip access-list standard MGMT; permit 10.20.0.0 0.0.0.255"}
+      why: >-
+        Anyone who can see traffic to this switch can read an admin's login, because Telnet sends
+        it in clear text, and the enable password is a common default anyway. Move the VTY lines to
+        SSH and replace the enable password with a strong secret first. Then define the MGMT access
+        list so only the management network can connect.

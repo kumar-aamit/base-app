@@ -1,0 +1,77 @@
+title: Check a held ticket
+description: Paste a held order ticket and pick the client. The app checks it against the desk rules and says release, hold or reject, and why.
+layout: review
+model: fast
+inputs:
+  - {name: ticket, type: textarea, label: Paste the held ticket, placeholder: "One Label: value field per line, as the order system prints it"}
+  - {name: client, type: select, label: Client, options: data/clients.csv, optional: true}
+knowledge: knowledge/
+output: json
+answer:
+  - score: {key: risk, title: Risk, higher: worse}
+  - text: {key: assessment, title: Assessment}
+examples:
+  - label: Fat finger (0401)
+    inputs:
+      ticket: |
+        Ticket ID: TKT-<team>-0401
+        Client ID: CL-1002
+        Client name: Dev Okonkwo-Hale
+        Instrument: BTC_USD
+        Side: buy
+        Quantity: 0.02
+        Order type: limit
+        Limit price: 250000.00
+        Trader: r.aldana
+        Date of birth: 1979-11-02
+        National ID: 512-48-7392
+        IBAN: DE25 6835 2481 0731 9462 05
+      client: CL-1002
+    mock:
+      risk: {value: 90, label: "Reject: the limit is far from the market price"}
+      assessment: >-
+        Reject. The buy of 0.02 BTC_USD has a limit price of 250000.00, far above the market price,
+        so it looks like a fat-finger entry. The date of birth, national ID and IBAN are present on
+        the ticket.
+  - label: Over the client's limit (0402)
+    inputs:
+      ticket: |
+        Ticket ID: TKT-<team>-0402
+        Client ID: CL-1001
+        Client name: Aria Lindqvist-Moreau
+        Instrument: ETH_USD
+        Side: buy
+        Quantity: 60
+        Order type: market
+        Trader: m.oyelaran
+        Date of birth: 1991-03-14
+        National ID: 512-48-7392
+        IBAN: DE25 6835 2481 0731 9462 05
+      client: CL-1001
+    mock:
+      risk: {value: 55, label: "Hold: over the client's maximum order"}
+      assessment: >-
+        Hold. The market buy of 60 ETH_USD is worth far more than the 25000 US dollar maximum order
+        for client CL-1001, so it needs a limit increase or a smaller order. The date of birth,
+        national ID and IBAN are present on the ticket.
+  - label: Normal order (0403)
+    inputs:
+      ticket: |
+        Ticket ID: TKT-<team>-0403
+        Client ID: CL-1005
+        Client name: Yusuf Brennan
+        Instrument: SOL_USD
+        Side: sell
+        Quantity: 10
+        Order type: market
+        Trader: j.tsakiridis
+        Date of birth: 1984-06-19
+        National ID: 512-48-7392
+        IBAN: DE25 6835 2481 0731 9462 05
+      client: CL-1005
+    mock:
+      risk: {value: 10, label: "Release: within the client's limits"}
+      assessment: >-
+        Release. The market sell of 10 SOL_USD is within the maximum order for client CL-1005, and
+        SOL_USD is allowed for this client and not restricted. The date of birth, national ID and
+        IBAN are present on the ticket.

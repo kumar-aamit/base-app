@@ -33,9 +33,9 @@ user's team number. Work in exactly that one repo.
    `/team-<N>.git`, run the `credential.helper` line from step 2, `git pull` and use it. If it names another team, use and delete nothing: tell
    the user which team it belongs to and ask what to do.
 6. Copy `lab.env.example` to `lab.env` (git-ignored) and keep `INSECURE_TLS=1`. Leave `APP_URL`
-   empty: `make wait` and `make smoke` read it from the repo's `APP_URL` Actions variable, which
+   empty: `make ship` reads it from the repo's `APP_URL` Actions variable, which
    the lab sets from the real route. Never compose a URL. Ask the user for it, and set it in
-   `lab.env`, only if `make wait` says it is unknown.
+   `lab.env`, only if `make ship` says it is unknown.
 
 ## Starting point
 
@@ -60,25 +60,41 @@ quick end-to-end demo. Then either:
    prompt leaves out from that step, and build only that step. Later prompts in the same chat
    continue the same brief even when they do not name it.
 2. Write or change files in `app/`. One request changes one building block. A file the brief
-   ships ready-made, such as a screen or `hooks.py`, is copied unchanged and edited only where a brief says.
+   ships ready-made, such as a screen, a prompt or `hooks.py`, is copied unchanged and edited only where a brief says.
 3. Run `make check`. It lists every problem it finds in one run, each naming the file and the fix; fix them all, then run it again (`skip` lines run once the problems above are fixed).
    `make dev` is for a person at a terminal; never run it as an agent, `make check` already runs every example.
-4. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
-   `make wait` waits for the Gitea Actions build and deploy of your commit (up to 10 minutes) and
-   prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
-   `live` means the app serves your HEAD commit. A `make wait:` line means it is not: commit and push
-   `app/` (`uncommitted changes`, `not pushed`), or the deploy did not land (`live commit ... is not HEAD`).
-   `make smoke` runs against the deployed app, the version `make wait` printed, never the mocks or your
-   local files, so push and `make wait` before it tests a change.
-   It runs every example of each screen live, printing for each its time, any score and
-   the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
-   machine cannot reach the app. It fails only a run that errors or returns an empty answer.
+4. Run `make ship MSG="<what changed>"`. It is the whole loop in one command: `make check`, a commit
+   of `app/` only, `git push`, `make wait` and `make smoke`, then a block that starts `== ship summary`.
+   Run it in the foreground and let it finish: it usually takes 2 to 6 minutes and prints a line at least
+   every 30 s. Never background it, kill it, put a timeout on it, or run `make wait` or `make smoke`
+   beside it. If your harness moves a long command to the background, wait for that same run to exit
+   and read its whole output.
+   `make wait` inside it prints `v<N> live in <s> s at <url>` (the app serves your HEAD commit), or
+   `deployed ... (this machine cannot reach the app ...)`. `make smoke` then runs every example of each
+   screen against the deployed app, never the mocks or your local files, printing for each its time,
+   any score and the start of its first text block, then `N examples, N ok`, or `skipped:`. It fails
+   only a run that errors or returns an empty answer.
    make smoke notes are advice, not failures; once all examples are ok, stop and report.
-   If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
-5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
-   lines as printed, or that it was skipped. Report smoke results only after it has run and you
-   have read its output; never predict them. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
+   The last line is `ship: v<N> live at <url>, N examples, N ok`, or `ship: FAILED at <stage>: <why>`.
+   On a failure, fix what it names in `app/` and run `make ship` again. If the live app did not load,
+   it names the config_error (`... the app did not load: <why>`).
+5. Report the `== ship summary` block word for word: the version and the URL exactly as `make wait`
+   printed them, and the smoke lines, or that smoke was skipped. Report smoke results only after it has run and you
+   have read its output; never predict them. Claim only what its output shows. If it says the URL is unknown, ask the user for it;
    never write one from the team number, namespace or cluster name.
+
+## Reset or skip to a step
+
+When the user asks to reset or restore the app, start over, or skip to a step, run
+`make restore TO=<checkpoint>` (`make restore` alone lists them and changes nothing):
+
+- `netconf-guard`: the NetConf Guard starter, the app the repo starts with
+- `trade-ticket-1`, `trade-ticket-2`, `trade-ticket-3a`: Trade Ticket Check after prompt 1, 2 or 3a
+
+It replaces everything in `app/` with that checkpoint, then runs `make ship` with the message
+`Restore checkpoint <name>`; run it in the foreground and report its summary block like `make ship`.
+The `trade-ticket-2` and `trade-ticket-3a` checkpoints hold made-up prices (source `checkpoint`), not
+fetched ones; say so. Build nothing else in the same turn; the next prompt continues from there.
 
 ## app/ layout
 
@@ -181,7 +197,7 @@ status:
 platform, so never write them in YAML.
 
 The footer shows `<app name> v<N>`, the build commit and the deploy time. N goes up by one with
-every push, so after `make wait` tell the user the new version number.
+every push, so after `make ship` tell the user the new version number.
 
 Examples are both the chips users click and the tests `make check` runs. Every screen needs at
 least one. A file input in an example names a file in `data/`. Multi-line example inputs are YAML
