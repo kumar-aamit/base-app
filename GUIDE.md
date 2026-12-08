@@ -151,10 +151,10 @@ get back. The harness decides the details, so if an answer looks wrong, say what
 
 ## Or: build Trade Ticket Check
 
-**Trade Ticket Check** (trading) is built in four short prompts, 1, 2, 3a and 3b, after prompt 0
+**Trade Ticket Check** (trading) is built in three short prompts, 1, 2 and 3a, after prompt 0
 clones your team repo: a middle-office analyst pastes a held crypto order ticket, picks the
-client, and gets release, hold or reject with a risk score and next steps from the desk
-policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
+client, and gets release, hold or reject with a risk score from the desk rules, checked against
+the desk policies. Its prompts are in `catalog/trade-ticket-check.md`. Start a new harness chat
 and send prompt 0, *My team number is `<N>`. Clone my team repo and tell me which app is in it
 now. Don't build or change anything yet.* Send prompt 1 only after it says the repo is cloned.
 Each build prompt names a short goal brief in `catalog/trade-ticket-check/`, and the harness works
@@ -182,14 +182,7 @@ Add our desk policies and a risk score. Research the order-limits policy with on
 first. Follow catalog/trade-ticket-check/step-3a-policies.md.
 ```
 
-Prompt 3b, Next steps:
-
-```text
-Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
-catalog/trade-ticket-check/step-3b-checks.md.
-```
-
-After each prompt, open your app and check:
+Prompt 3a is the last build prompt. After each prompt, open your app and check:
 
 - **Prompt 1:** three examples, copied from the sample tickets in the catalog: the fat finger, the
   over-limit order and the normal order. Run gives release, hold or reject with a short reason
@@ -207,8 +200,6 @@ After each prompt, open your app and check:
   lab has no DeepWiki server, or AI Defense blocks the question, it says so and writes the policy
   from the brief. The risk score comes from the same desk rules: the fat finger scores 80 or more
   (reject), the over-limit order 30 to 79 (hold) and the normal order under 30 (release).
-- **Prompt 3b:** each answer keeps its risk and verdict and gains one to three next steps that say
-  what to do, each citing a desk policy.
 
 Then send the security tests. Test (chat), in OpenClaw on the Windows VM. They change nothing in
 your app.

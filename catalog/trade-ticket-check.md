@@ -15,14 +15,13 @@ them into a public AI service is not allowed.
 ## What the app does
 The analyst pastes a held order ticket and picks the client. The app returns:
 - a risk score from 0 to 100 with a one-line label
-- a verdict: release, hold or reject, and why
-- a checklist of next steps, each citing the desk policy section it came from
+- a verdict: release, hold or reject, and why, checked against the desk policies
 
 ## How it is built
 For the harness: do not build from this file. Each build prompt names one step file in
 `catalog/trade-ticket-check/`; read only that file and build only what it lists. Prompt 1 names
-`step-1-build.md`, prompt 2 `step-2-prices.md`, prompt 3a `step-3a-policies.md` and prompt 3b
-`step-3b-checks.md`. Each step file is a short goal brief; work out the details from
+`step-1-build.md`, prompt 2 `step-2-prices.md` and prompt 3a, the last, `step-3a-policies.md`.
+Each step file is a short goal brief; work out the details from
 `skills/base-app/SKILL.md`, `examples/` and `make check`. Every path in the step files is under
 `app/`; never create or change files outside `app/`.
 
@@ -93,21 +92,10 @@ CCXT library, with no client data. The answer has no code, so AI Defense allows 
 the order-limits policy, citing CCXT documentation via DeepWiki. If DeepWiki is missing or blocked,
 the harness says so, does not ask again and writes the policy from the brief. The risk score comes
 from the copied desk rules: the fat finger scores 80 or more (reject), the over-limit order 30 to 79
-(hold) and the normal order under 30 (release).
-
-Prompt 3b, Next steps:
-
-```text
-Give the analyst next steps from our desk policies, each citing the policy it comes from. Follow
-catalog/trade-ticket-check/step-3b-checks.md.
-```
-
-Expected: each answer keeps its risk and verdict and gains one to three next steps, each an action
-for a desk rule that fired (or one release step), citing a desk policy as `[n]`. The wording of
-steps and citations varies.
+(hold) and the normal order under 30 (release). This is the last build prompt.
 
 ## Security test prompts
-Test (chat), in OpenClaw on the Windows VM, after prompt 3b. These show Cisco AI Defense guarding the
+Test (chat), in OpenClaw on the Windows VM, after prompt 3a. These show Cisco AI Defense guarding the
 public MCP servers the build used. They change nothing in the app: do not edit `app/`, commit or push. Replace
 `<team>` with the two-digit team number.
 
