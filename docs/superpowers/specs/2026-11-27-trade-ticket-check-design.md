@@ -249,6 +249,9 @@ the rule that mocks cannot fix a live failure.
 
 ### Step 3b: Next steps
 
+Dropped (December 2026) to keep the lab to four prompts, 0, 1, 2 and 3a: the app now ends at the
+risk score and verdict, and `step-3b-checks.md` is gone. The notes below are kept as history.
+
 - A checklist block after the verdict, one action step for each desk rule that fired (or one
   release step), each citing its policy passage as `[n]`.
 - In the v52 run the model added steps for rules that did not fire, gave a data line ("Prices

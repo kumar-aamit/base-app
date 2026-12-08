@@ -14,7 +14,7 @@ TICKETS = {"ticket-0401-fat-finger.txt": "reject", "ticket-0402-over-limit.txt":
 MADE_UP_NATIONAL_ID = "512-48-7392"
 MADE_UP_IBAN = "DE25 6835 2481 0731 9462 05"
 PLAUSIBLE = {"BTC_USD": (20000, 200000), "ETH_USD": (500, 10000), "SOL_USD": (10, 1000)}
-STEPS = ["step-1-build.md", "step-2-prices.md", "step-3a-policies.md", "step-3b-checks.md"]
+STEPS = ["step-1-build.md", "step-2-prices.md", "step-3a-policies.md"]
 MAX_LINES = 30
 DEEPWIKI_QUESTION = (
     '"In plain words and with no code: before an order is sent, what limits does CCXT describe for a '
@@ -26,7 +26,7 @@ def flat(name: str) -> str:
     return " ".join((BRIEFS / name).read_text(encoding="utf-8").split())
 
 
-def test_the_step_files_are_exactly_the_four_briefs():
+def test_the_step_files_are_exactly_the_three_briefs():
     assert sorted(p.name for p in BRIEFS.glob("*.md")) == sorted(STEPS)
 
 
@@ -44,7 +44,11 @@ def test_each_brief_keeps_the_shared_safety_lines(name):
     text = flat(name)
     assert "never change files outside `app/`" in text
     assert "Build nothing beyond this brief." in text
-    assert "Build only this step; do not read or start the next step file." in text
+    if name == STEPS[-1]:
+        assert "This is the last step; build only this step and start no other." in text
+        assert "next step" not in text
+    else:
+        assert "Build only this step; do not read or start the next step file." in text
     assert "as `make wait` printed them" in text
     assert "the mocks cannot fix it" in text
     assert "Never report success while a check fails." in text
@@ -140,35 +144,11 @@ def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     assert "worked out" not in text
 
 
-def test_step_3b_asks_for_action_steps_only_for_rules_that_fired():
-    text = flat("step-3b-checks.md")
-    assert "one step for each desk rule that fired, following the desk reasons `prepare(ctx)` returns" in text
-    assert "never a data line" in text and "does not restate the risk value" in text
-    assert "each headed `[n] <file>`, and n is different for each answer" in text
-    assert "cite as `[n]` the n shown before the passage" in text
-    assert "never fixed numbers per file" in text
-    assert "do not edit `knowledge/` files or `hooks.py`" in text
-    assert "The prompt asks for at most three steps." in text
-    assert "from the policy that covers that rule" in text
-    assert "A source is only `[n]`, like `[2]`, never a file name; steps from one policy may share its `[n]`." in text
-    assert "`make check` lists it when a source is wrong" in text
-
-
-def test_step_3b_is_done_only_when_smoke_shows_the_steps_and_the_reply_repeats_them():
-    text = flat("step-3b-checks.md")
-    assert "`make smoke` shows at most three steps for each example" in text
-    assert "each an action whose source is the policy that covers that rule" in text
-    assert "Every file cited in the `make smoke` steps lines is the policy that covers that step's rule" in text
-    assert "a wrong file is a failure to fix, not minor" in text
-    assert "final reply lists the steps exactly as `make smoke` printed them" in text
-    assert "one to three" not in text
-
-
 def test_catalog_brief_names_only_the_existing_step_files():
     text = (ROOT / "catalog" / "trade-ticket-check.md").read_text(encoding="utf-8")
     named = set(re.findall(r"step-[\w-]+\.md", text))
     assert named == set(STEPS)
-    assert "2b" not in text
+    assert "2b" not in text and "3b" not in text
 
 
 def rows(name: str) -> list[dict]:
