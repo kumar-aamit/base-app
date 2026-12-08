@@ -16,8 +16,8 @@ prices, with the numbers that decided it.
   copy `catalog/trade-ticket-check/hooks.py` to `app/hooks.py` unchanged and never edit the copy.
   Its `prepare(ctx)` reads the `ticket` and `client` inputs and returns `desk_verdict`, `desk_reasons`
   and `desk_risk`. Never reprice or edit a ticket; keep the inputs and examples as step 1 made them.
-- The prompt starts the answer with `{{ desk_verdict }}`, explains it with `{{ desk_reasons }}` and
-  ends with the desk risk `{{ desk_risk }}` out of 100; `make check` fails on a name it never uses.
+- The answer is plain text, not JSON: the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, then
+  the desk risk `{{ desk_risk }}` out of 100; `make check` fails on a name it never uses.
 
 Done when the fat finger is a reject, the over-limit order a hold and the normal order a release, each
 quoting its key numbers and when the prices were fetched (wording may vary).

@@ -109,7 +109,8 @@ def test_step_2_copies_the_shipped_hook_and_never_edits_it():
     assert "copy `catalog/trade-ticket-check/hooks.py` to `app/hooks.py` unchanged and never edit the copy" in text
     assert "reads the `ticket` and `client` inputs and returns `desk_verdict`, `desk_reasons` and `desk_risk`" in text
     assert "keep the inputs and examples as step 1 made them" in text
-    assert "The prompt starts the answer with `{{ desk_verdict }}`, explains it with `{{ desk_reasons }}`" in text
+    assert ("The answer is plain text, not JSON: the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, "
+            "then the desk risk") in text
     assert "`{{ desk_risk }}`" in text and "`make check` fails on a name it never uses" in text
     assert "Work out the verdict" not in text
 
