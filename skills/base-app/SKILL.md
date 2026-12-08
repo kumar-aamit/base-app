@@ -72,7 +72,7 @@ quick end-to-end demo. Then either:
    It runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
    machine cannot reach the app. It fails an answer that repeats a date of birth, national ID,
-   IBAN, passport or account number from its inputs, a text block under 6 words, and a step that
+   IBAN, passport or account number from its inputs, a text block under 6 words or holding JSON, and a step that
    cites anything but a `[n]` label or is only a number, citation or file name.
    If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
 5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
@@ -186,8 +186,9 @@ Examples are both the chips users click and the tests `make check` runs. Every s
 least one. A file input in an example names a file in `data/`. Multi-line example inputs are YAML
 `|` blocks with real line breaks, never `\n`. `mock` is the answer the mock model
 returns in `make check`: write it as the ideal answer, in the
-same shape as the blocks. A checklist `source` in a mock must be a passage the search really
-finds; `make check` tells you if it is not.
+same shape as the blocks. A checklist `source` is only `[n]`, like `"[2]"`, never a file name, and
+steps from one passage share its `[n]`. A mock's n is that example's search order, the same as live;
+`make check` lists the passages when a source is wrong.
 
 ## prompts/<name>.md
 

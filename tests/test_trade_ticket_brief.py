@@ -150,6 +150,8 @@ def test_step_3b_asks_for_action_steps_only_for_rules_that_fired():
     assert "do not edit `knowledge/` files or `hooks.py`" in text
     assert "The prompt asks for at most three steps." in text
     assert "from the policy that covers that rule" in text
+    assert "A source is only `[n]`, like `[2]`, never a file name; steps from one policy may share its `[n]`." in text
+    assert "`make check` lists it when a source is wrong" in text
 
 
 def test_step_3b_is_done_only_when_smoke_shows_the_steps_and_the_reply_repeats_them():
