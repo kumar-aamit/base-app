@@ -762,21 +762,27 @@ def test_api_screens_lists_examples(tmp_path):
     assert tc.get("/api/screens").json() == [{"name": "triage", "title": "Triage an alert", "examples": ["Spray"]}]
 
 
-def test_smoke_fails_an_answer_that_repeats_identifiers_from_its_inputs_and_never_prints_them(tmp_path, capsys):
+def echo_app(tmp_path, alert_lines: str, mock_text: str):
     make_app(tmp_path)
     (tmp_path / "screens" / "triage.yaml").write_text(SCREEN.replace(
         'inputs: {alert: "212 failed VPN logins from 203.0.113.45", logs: data/vpn.log}',
-        "inputs:\n      alert: |\n        212 failed VPN logins for j.ortiz\n        DOB: 1979-11-02\n"
-        "        IBAN: DE25 6835 2481 0731 9462 05\n      logs: data/vpn.log").replace(
-        "Likely password spray with one compromised account.",
-        "Likely password spray on j.ortiz, born 1979-11-02, IBAN DE256835 24810731946205."))
-    tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"})))
+        "inputs:\n      alert: |\n        212 failed VPN logins for j.ortiz\n"
+        + "".join(f"        {line}\n" for line in alert_lines.splitlines()) + "      logs: data/vpn.log").replace(
+        "Likely password spray with one compromised account.", mock_text))
+    return TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"})))
 
+
+def client_fetch(tc):
     def fetch(method, url, body=None, timeout=None):
         r = tc.request(method, url.replace("https://app.example", ""), json=body)
         return r.status_code, r.json()
+    return fetch
 
-    assert smoke.main(url="https://app.example", fetch=fetch, env={}) == 1
+
+def test_smoke_fails_an_answer_that_repeats_identifiers_from_its_inputs_and_never_prints_them(tmp_path, capsys):
+    tc = echo_app(tmp_path, "DOB: 1979-11-02\nIBAN: DE25 6835 2481 0731 9462 05",
+                  "Likely password spray on j.ortiz, born 1979-11-02, IBAN DE256835 24810731946205.")
+    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=tmp_path) == 1
     out = capsys.readouterr().out
     assert out.splitlines()[0] == (
         "FAIL  triage         Spray                          the answer repeats the date of birth and IBAN from "
@@ -785,17 +791,45 @@ def test_smoke_fails_an_answer_that_repeats_identifiers_from_its_inputs_and_neve
     assert out.endswith("\n1 example, 0 ok, 1 failed\n")
 
 
-def test_smoke_names_one_repeated_identifier_in_the_singular(capsys):
+def test_smoke_finds_a_repeated_identifier_in_an_answer_from_an_app_image_that_predates_the_check(tmp_path, capsys):
+    echo_app(tmp_path, "National ID: 512-48-7392", "Likely password spray.")
+
     def fetch(method, url, body=None, timeout=None):
         if url.endswith("/api/screens"):
-            return 200, [{"name": "review", "examples": ["Over limit"]}]
+            return 200, [{"name": "triage", "title": "Triage an alert", "examples": ["Spray"]}]
         if url.endswith("/run"):
-            return 200, {"answer": {}, "mocked": True, "repeated_identifiers": ["national ID"]}
-        return 200, {}
+            return 200, {"answer": {"text": "Spray by the holder of 512-48- 7392", "checklist": []}, "sources": [],
+                         "mocked": False, "tier": "smart", "model": "m", "timings": {"model_ms": 900}}
+        return 200, {"commit": "abc"}
 
-    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
-    assert ("the answer repeats the national ID from the inputs; change app/prompts/review.md so the answer says "
-            "only whether it is present, never the value") in capsys.readouterr().out
+    assert smoke.main(url="https://app.example", fetch=fetch, env={"APP_DIR": str(tmp_path)}) == 1
+    out = capsys.readouterr().out
+    assert ("the answer repeats the national ID from the inputs; change app/prompts/triage.md so the answer says "
+            "only whether it is present, never the value") in out
+    assert "512" not in out
+
+
+@pytest.mark.parametrize("breakage", ["no screen file", "broken yaml", "other example label", "no app folder"])
+def test_smoke_skips_the_identifier_check_when_it_cannot_read_the_example(tmp_path, capsys, breakage):
+    tc = echo_app(tmp_path, "IBAN: DE25 6835 2481 0731 9462 05", "Spray to DE25 6835 2481 0731 9462 05.")
+    app_dir = tmp_path
+    if breakage == "no screen file":
+        app_dir = tmp_path / "copy"
+        shutil.copytree(tmp_path, app_dir)
+        (app_dir / "screens" / "triage.yaml").unlink()
+    elif breakage == "broken yaml":
+        app_dir = tmp_path / "copy"
+        shutil.copytree(tmp_path, app_dir)
+        (app_dir / "screens" / "triage.yaml").write_text("examples: [unclosed\n")
+    elif breakage == "other example label":
+        app_dir = tmp_path / "copy"
+        shutil.copytree(tmp_path, app_dir)
+        path = app_dir / "screens" / "triage.yaml"
+        path.write_text(path.read_text().replace("label: Spray", "label: Renamed"))
+    else:
+        app_dir = tmp_path / "missing"
+    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=app_dir) == 0
+    assert "repeats" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("line,label", [
@@ -818,12 +852,16 @@ def test_an_unlabelled_iban_is_found_and_values_without_a_digit_are_not():
 
 
 @pytest.mark.parametrize("app", ["examples/alert-triage/app", "examples/netconf-guard/app", "app"])
-def test_no_shipped_example_answer_repeats_an_identifier(app):
+def test_no_shipped_example_answer_repeats_an_identifier(app, capsys):
     tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(ROOT / app), "LLM_MOCK": "1"})))
     for screen in tc.get("/api/screens").json():
-        for i, _ in enumerate(screen["examples"]):
+        for i, label in enumerate(screen["examples"]):
+            inputs = smoke.example_inputs(ROOT / app, screen["name"], i, label)
+            assert inputs, (app, screen["name"], i)
             body = tc.post(f"/api/screens/{screen['name']}/run", json={"example": i}).json()
-            assert body["repeated_identifiers"] == [], (app, screen["name"], i)
+            assert identifiers.repeated(inputs, body["answer"]) == [], (app, screen["name"], i)
+    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=ROOT / app) == 0
+    assert "repeats" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("name", ["ticket-0401-fat-finger.txt", "ticket-0402-over-limit.txt",

@@ -3,10 +3,13 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 
 import httpx
 
 from . import lab
+from .identifiers import repeated
+from .screens import load_screen
 
 RUN_TIMEOUT = 150.0
 PROBE_TIMEOUT = 5.0
@@ -59,6 +62,25 @@ def checklists(answer, sources) -> list[str]:
     return lines
 
 
+def example_inputs(app_dir: Path, screen: str, index: int, label: str) -> dict | None:
+    """The example's input values from app/screens, file inputs read from app/; None when they cannot be read."""
+    try:
+        spec = load_screen(app_dir, screen)
+        example = spec.examples[index]
+        if example.label != label:
+            return None
+        values = dict(example.inputs)
+        root = Path(app_dir).resolve()
+        for field in spec.inputs:
+            if field.type == "file" and values.get(field.name):
+                path = (root / values[field.name]).resolve()
+                ok = root in path.parents and path.is_file()
+                values[field.name] = path.read_text(encoding="utf-8", errors="replace") if ok else ""
+        return values
+    except Exception:
+        return None
+
+
 def repeated_line(labels: list[str], screen: str) -> str:
     """Names the identifiers an answer repeated from its inputs, never their values."""
     names = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
@@ -67,8 +89,10 @@ def repeated_line(labels: list[str], screen: str) -> str:
             f"says only whether {each} present, never the value")
 
 
-def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None) -> int:
+def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None,
+         app_dir: Path | None = None) -> int:
     env = os.environ if env is None else env
+    app_dir = Path(app_dir or env.get("APP_DIR") or "app")
     url = (url or lab.app_url(env, lab.gitea(env))).rstrip("/")
     if not url:
         print(lab.UNKNOWN_URL)
@@ -113,9 +137,10 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
                 failures += 1
                 print(f"FAIL  {where} {body.get('error', status)}")
                 continue
-            if repeated := body.get("repeated_identifiers"):
+            inputs = example_inputs(app_dir, screen["name"], i, label)
+            if inputs and (labels_found := repeated(inputs, body.get("answer"))):
                 failures += 1
-                print(f"FAIL  {where} {repeated_line(repeated, screen['name'])}")
+                print(f"FAIL  {where} {repeated_line(labels_found, screen['name'])}")
                 continue
             if body["mocked"]:
                 how = "mock answer (LLM_MOCK=1 on the server)"
