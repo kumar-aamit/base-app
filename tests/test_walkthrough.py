@@ -45,7 +45,7 @@ def test_trade_ticket_build_prompts_each_name_an_existing_step_file():
     assert [n[0].rsplit("/", 1)[1] for n in named] == [
         "step-1-build.md", "step-2-prices.md", "step-3a-policies.md"]
     assert all(len(n) == 1 and (ROOT / n[0]).is_file() for n in named)
-    on_disk = sorted(p.name for p in (ROOT / "catalog" / "trade-ticket-check").glob("*.md"))
+    on_disk = sorted(p.name for p in (ROOT / "catalog" / "trade-ticket-check").glob("step-*.md"))
     assert on_disk == sorted(n[0].rsplit("/", 1)[1] for n in named)
     assert all(len(p.split()) <= 45 for p in brief[1:4])
 

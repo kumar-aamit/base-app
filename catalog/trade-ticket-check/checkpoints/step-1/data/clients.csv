@@ -1,0 +1,7 @@
+client_id,name,type,max_order_usd,allowed_instruments
+CL-1001,Aria Lindqvist-Moreau,individual,25000,BTC_USD;ETH_USD
+CL-1002,Dev Okonkwo-Hale,individual,150000,BTC_USD;ETH_USD;SOL_USD
+CL-1003,Quillfern Ridge Capital,fund,5000000,BTC_USD;ETH_USD;SOL_USD;XRP_USD
+CL-1004,Marisol Vantongeren,individual,50000,BTC_USD;SOL_USD
+CL-1005,Yusuf Brennan,individual,250000,BTC_USD;ETH_USD;SOL_USD;XRP_USD
+CL-1006,Pellworth Hask Family Office,family office,1000000,BTC_USD;ETH_USD;XRP_USD

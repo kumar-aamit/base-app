@@ -71,8 +71,9 @@ and logs to try it with. Use the Alert Triage brief.
 Your own words work too, for this prompt and the next two, as long as this first one names the
 Alert Triage brief: the brief tells the harness the details you leave out.
 
-The harness writes the app's files in `app/`, runs `make check`, pushes, waits for the new
-build, and reports your app URL with timings. That takes a few minutes. Then:
+The harness writes the app's files in `app/`, runs `make check`, then `make ship`, which pushes,
+waits for the new build and tries every example, and reports your app URL with timings. That takes
+a few minutes. Then:
 
 1. Your app URL now opens **Triage an alert** instead of NetConf Guard.
 2. Click the example **Password spray, then a login**. You get a verdict.
@@ -141,6 +142,9 @@ message. In the AI Defense event log (the lab staff give you access), find the e
 `LAB-SW-<team>` and the time: message type Prompt, the Privacy guardrail and what it detected.
 **Prompt 4b** asks for the NAPALM wiki's topics with no config, and passes.
 
+If a change goes wrong, send *Reset my app to the NetConf Guard starter.* The harness puts back the
+starter app, with its one sample, and publishes it.
+
 ## Or: build another use case
 
 `catalog/` holds a brief for each guided use case. Your repo holds one app, so building one
@@ -184,7 +188,7 @@ first. Follow catalog/trade-ticket-check/step-3a-policies.md.
 
 Prompt 3a is the last build prompt. After each prompt, open your app and check:
 
-- **Prompt 1:** the harness copies the ready-made screen from the catalog, with three examples
+- **Prompt 1:** the harness copies the ready-made screen and its prompt from the catalog, with three examples
   holding the sample tickets: the fat finger, the over-limit order and the normal order. Run gives
   release, hold or reject with a short reason
   that quotes the ticket and never repeats the client's date of birth, national ID or IBAN. The
@@ -201,6 +205,19 @@ Prompt 3a is the last build prompt. After each prompt, open your app and check:
   lab has no DeepWiki server, or AI Defense blocks the question, it says so and writes the policy
   from the brief. The risk score comes from the same desk rules: the fat finger scores 80 or more
   (reject), the over-limit order 30 to 79 (hold) and the normal order under 30 (release).
+
+### If a step goes wrong
+
+Every step has a finished checkpoint. If a step is stuck or the app got worse, send one line and
+the harness replaces `app/` with that checkpoint and publishes it, in the same few minutes as a
+build prompt:
+
+- *Restore my app to the Trade Ticket step 2 checkpoint.* (or step 1, or step 3a)
+- *Reset my app to the NetConf Guard starter.*
+- *Which checkpoints can you restore?*
+
+Then carry on with the next prompt. The step 2 and 3a checkpoints use made-up prices instead of
+fetched ones.
 
 Then send the security tests. Test (chat), in OpenClaw on the Windows VM. They change nothing in
 your app.
@@ -284,8 +301,9 @@ On any screen, point out:
 | What you see | What to do |
 |---|---|
 | The harness says `make check` failed | Nothing: it reads the error and fixes it. If it fails three times, send: *Run make check and fix only what it names.* |
-| The app URL still shows the old version | Wait a minute and refresh. Or send: *Run make wait and tell me when the new build is live.* |
-| The app URL the harness gave does not open | Send: *Run make wait and give me the URL exactly as it printed it.* If it says the URL is unknown, give it the one from your lab page. |
+| The app URL still shows the old version | Wait a minute and refresh. Or send: *Run make ship and tell me when the new build is live.* |
+| The app URL the harness gave does not open | Send: *Run make ship and give me the URL exactly as it printed it.* If it says the URL is unknown, give it the one from your lab page. |
+| A step is stuck, or you want to skip ahead | Send: *Restore my app to the Trade Ticket step 2 checkpoint.* (or step 1, or step 3a), or *Reset my app to the NetConf Guard starter.* |
 | **That didn't run.** under the inputs | Read the message; send it to the harness: *The app says: "…". Fix it.* |
 | **Mock answer: no model was called** under the answer | The app is in rehearsal mode; tell the lab staff if you expected the real models. |
 | The harness wants to change files outside `app/` | Send: *Only edit app/.* The platform is read-only, and `make check` fails if it changes. |
@@ -298,10 +316,14 @@ So you can follow along in its replies:
 
 1. Writes or changes files in `app/` only.
 2. `make check`: validates the app and runs every example against a stand-in model, in seconds.
-3. `git push`: your repo builds a new app image and rolls it out.
-4. `make wait`: waits for your repo's build and deploy, then prints the new version and your app
-   URL. The harness reports both exactly as printed and never makes up a URL.
-5. `make smoke`: runs every example of each screen against the real models and reports the
-   times, the start of each answer and any score. It fails only a run that errors or returns an
-   empty answer; a `note:` line is advice, not a failure. If the harness's machine cannot reach your app, it says skipped: open the app and click
-   an example yourself.
+3. `make ship`: one command for the rest, which ends with a summary the harness copies into its reply:
+   - `make check` again, then a commit of `app/` and `git push`: your repo builds a new app image
+     and rolls it out.
+   - `make wait`: waits for your repo's build and deploy, then prints the new version and your app
+     URL. The harness reports both exactly as printed and never makes up a URL.
+   - `make smoke`: runs every example of each screen against the real models and reports the
+     times, the start of each answer and any score. It fails only a run that errors or returns an
+     empty answer; a `note:` line is advice, not a failure. If the harness's machine cannot reach your app, it says skipped: open the app and click
+     an example yourself.
+   - The last line, such as `ship: v12 live at <your app URL>, 3 examples, 3 ok`, or
+     `ship: FAILED at <stage>: ...`, which the harness then fixes.

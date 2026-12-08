@@ -61,8 +61,8 @@ who got locked out and was already reset.
 
 ## What each prompt builds
 For the harness. A prompt says what the user wants; take every detail it leaves out from the
-matching step below, and build only that step. Each step ends with `make check` passing, a push,
-`make wait` and `make smoke`.
+matching step below, and build only that step. Each step ends with `make check` passing and
+`make ship`.
 
 ### Step 1: Build
 - First clear the NetConf Guard starter: remove everything in `app/`, then write this step's files.

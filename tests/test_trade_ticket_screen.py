@@ -14,16 +14,13 @@ from tests.test_trade_ticket_hook import RISK, app_with_prices, mid_prices
 
 SCREEN = BRIEFS / "review.yaml"
 APP_YAML = 'name: Trade Ticket Check\nmark: shield\nbrand: "#1D4ED8"\nsite: "Trading desk, on-site"\nscreens: [review]\n'
-STEP_1_PROMPT = ("Held order ticket:\n{{ ticket }}\n{% if client %}Picked client: {{ client }}\n{% endif %}\n"
-                 "Write assessment in plain sentences: release, hold or reject first, then the reasons. Say only "
-                 "whether the date of birth, national ID and IBAN are present, never their values.\n")
-STEP_2_PROMPT = ("Held order ticket:\n{{ ticket }}\n\nWrite assessment in plain sentences: the verdict "
-                 "{{ desk_verdict }}, then {{ desk_reasons }}, then the desk risk {{ desk_risk }} out of 100.\n")
-STEP_3A_PROMPT = STEP_2_PROMPT + "Fill risk with the value {{ desk_risk }} and a one-line label.\n"
+STEP_1_PROMPT = (BRIEFS / "prompt-step-1.md").read_text(encoding="utf-8")
+STEP_2_PROMPT = (BRIEFS / "prompt-step-2.md").read_text(encoding="utf-8")
+STEP_3A_PROMPT = (BRIEFS / "prompt-step-3a.md").read_text(encoding="utf-8")
 
 
 def step_1_app(path):
-    """app/ as step 1 builds it: the shipped screen and data copied unchanged, app.yaml and a prompt written."""
+    """app/ as step 1 builds it: the shipped screen, prompt and data copied unchanged, app.yaml written."""
     (path / "screens").mkdir(parents=True)
     (path / "prompts").mkdir()
     (path / "data").mkdir()

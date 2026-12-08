@@ -3,7 +3,7 @@ VENV := .venv
 PY := $(VENV)/bin/python
 LOAD_ENV := set -a; [ -f lab.env ] && . ./lab.env; set +a
 
-.PHONY: dev check wait smoke
+.PHONY: dev check wait smoke ship restore
 
 $(PY): platform/requirements.txt platform/requirements-dev.txt
 	python3.12 -m venv $(VENV)
@@ -30,3 +30,11 @@ wait: $(PY)
 ## Run every example of each screen against the deployed app (SMOKE_FIRST=1: only the first); skips if unreachable
 smoke: $(PY)
 	@$(LOAD_ENV); PYTHONPATH=platform $(PY) -m baseapp.smoke
+
+## The whole loop: check, commit app/ with MSG, push, wait and smoke, then one summary; run it in the foreground
+ship: $(PY)
+	@$(LOAD_ENV); PYTHONPATH=platform APP_DIR=app PLATFORM_DIR=platform $(PY) -u -m baseapp.ship
+
+## Replace app/ with a checkpoint (TO=trade-ticket-2; without TO it lists them), then run make ship
+restore: $(PY)
+	@$(LOAD_ENV); PYTHONPATH=platform APP_DIR=app PLATFORM_DIR=platform $(PY) -u -m baseapp.restore
