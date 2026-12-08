@@ -212,8 +212,17 @@ the rule that mocks cannot fix a live failure.
   limit price, and market orders skip the price-distance rule.
 - Desk rules decide the verdict in `hooks.py`, strictest first: over 10 percent from the last price
   reject, 2 to 10 percent hold, over the client's maximum hold, restricted reject, not allowed for
-  the client hold, otherwise release. The model only explains it: in live runs the fast 8B model
-  contradicted itself and misread long floats and `True` when it judged the numbers.
+  the client hold, a picked client that is not the ticket's client hold, otherwise release. The
+  model only explains it: in live runs the fast 8B model contradicted itself and misread long floats
+  and `True` when it judged the numbers.
+- The hook ships ready-made as `catalog/trade-ticket-check/hooks.py`, and step 2 copies it to
+  `app/hooks.py` unchanged. Its `prepare(ctx)` reads the `ticket` and `client` inputs (named in step
+  1), `data/clients.csv`, `data/restricted.csv` and `data/prices.csv`
+  (`instrument,last,fetched_at,source`), and returns `desk_verdict`, `desk_reasons` (the numbers
+  and the price fetch time, never an identifier) and `desk_risk` (reject 90, hold 55, release 10).
+  In timed run 10 OpenClaw wrote its own hook: every verdict came out release, smoke passed because
+  it checks no verdict, and in 3a it edited mocks until it was stopped at 10 minutes. The prompt also states
+  `{{ desk_risk }}` in step 2, because `make check` fails on a returned name no prompt uses.
 
 ### Step 3a: Desk policies and a risk score
 
@@ -225,8 +234,11 @@ the rule that mocks cannot fix a live failure.
 - Three policies in `knowledge/` (price checks, order limits, restricted instruments and client
   identity). The order-limits Check section sums up the DeepWiki answer and ends
   `Source: CCXT documentation via DeepWiki`.
-- A risk score first, worked out in `hooks.py` from the verdict: 80 or more reject, 30 to 79 hold,
+- A risk score first, showing `desk_risk` from the copied hook: 80 or more reject, 30 to 79 hold,
   under 30 release. In a live run the model labelled both 10 and 50 "High" when it chose the score.
+  3a never edits the hook.
+- The DeepWiki call is never repeated: in run 10 the first call failed on a bad argument and
+  OpenClaw sent it again, so the brief says any failure or block means `Source: desk brief`.
 - Lessons kept from the long-brief runs, now enforced by the platform rather than spelled out:
   `make check` fails when `prepare(ctx)` returns a name no prompt uses; there is no `{{ knowledge }}`
   prompt variable because the platform appends the passages; inputs are normalised to LF line

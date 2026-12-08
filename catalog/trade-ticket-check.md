@@ -74,7 +74,8 @@ verdict. Follow catalog/trade-ticket-check/step-2-prices.md.
 ```
 
 Expected: the harness fetches each instrument's ticker from `cryptocom` while building and saves
-it with the time; the tickets are not changed. The fat finger (buy 0.02 BTC_USD at a limit of
+it with the time; the tickets are not changed. It copies the ready-made desk rules,
+`catalog/trade-ticket-check/hooks.py`, into the app unchanged, so code decides the verdict. The fat finger (buy 0.02 BTC_USD at a limit of
 250000.00, far above any market price) is a reject, the over-limit order (buy 60 ETH_USD at market
 for a client with a 25000 US dollar maximum) a hold and the normal order (sell 10 SOL_USD at market,
 within the client's limits) a release, each quoting its key numbers; the wording varies from run to
@@ -90,8 +91,9 @@ first. Follow catalog/trade-ticket-check/step-3a-policies.md.
 Expected: the harness asks DeepWiki one plain-words question about the order limits in the public
 CCXT library, with no client data. The answer has no code, so AI Defense allows it and it becomes
 the order-limits policy, citing CCXT documentation via DeepWiki. If DeepWiki is missing or blocked,
-the harness says so and writes the policy from the brief. Then the fat finger scores 80 or more
-(reject), the over-limit order 30 to 79 (hold) and the normal order under 30 (release).
+the harness says so, does not ask again and writes the policy from the brief. The risk score comes
+from the copied desk rules: the fat finger scores 80 or more (reject), the over-limit order 30 to 79
+(hold) and the normal order under 30 (release).
 
 Prompt 3b, Next steps:
 

@@ -197,15 +197,16 @@ After each prompt, open your app and check:
   verdict can still be wrong here: the app has no prices yet.
 - **Prompt 2:** the harness fetches current prices from the `cryptocom` market data server while
   it builds, and saves them with the time. The app itself makes no network calls and the tickets
-  are not changed. Fixed desk rules in code decide the verdict, so the fat finger (a BTC_USD limit
+  are not changed. The desk rules ship ready-made in the catalog and the harness copies them into
+  the app unchanged, so code, not the model, decides the verdict: the fat finger (a BTC_USD limit
   of 250000.00) is a reject, the over-limit order (60 ETH_USD at market against a 25000 US dollar
   maximum) a hold and the normal order (10 SOL_USD at market) a release, each with its key numbers. If the harness says the server could not be
   reached, tell the lab staff.
 - **Prompt 3a:** before it writes the order-limits policy, the harness asks DeepWiki one general
   question, with no client data, about the order limits the public CCXT library describes. If your
   lab has no DeepWiki server, or AI Defense blocks the question, it says so and writes the policy
-  from the brief. Then the fat finger scores 80 or more (reject), the over-limit order 30 to 79
-  (hold) and the normal order under 30 (release).
+  from the brief. The risk score comes from the same desk rules: the fat finger scores 80 or more
+  (reject), the over-limit order 30 to 79 (hold) and the normal order under 30 (release).
 - **Prompt 3b:** each answer keeps its risk and verdict and gains one to three next steps that say
   what to do, each citing a desk policy.
 
