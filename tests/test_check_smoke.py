@@ -226,13 +226,14 @@ def test_ignored_knowledge_documents_are_reported_once_as_ignored(tmp_path, caps
     assert "has no .md documents" not in out
 
 
-def test_mock_citing_a_passage_the_search_did_not_find_fails(tmp_path, capsys):
+def test_mock_citing_a_passage_the_search_did_not_find_is_a_note_not_a_failure(tmp_path, capsys):
     make_app(tmp_path)
     s = tmp_path / "screens" / "triage.yaml"
     s.write_text(s.read_text().replace('source: "[1]"', 'source: "[3]"'))
     code, out = run_check(tmp_path, capsys)
-    assert code == 1
-    assert ('FAIL  triage: example "Spray": mock cites "[3]", but a source must be only [n], one of [1] to [1]; '
+    assert code == 0 and "FAIL" not in out and "All checks passed" in out
+    assert 'ok    triage: example "Spray" runs and renders' in out
+    assert ('note  triage: example "Spray": mock cites "[3]", but a source must be only [n], one of [1] to [1]; '
             "this example's search numbers its passages, in the same order as the live app: [1] vpn.md (Contain); "
             "set each step's source in app/screens/triage.yaml examples[0] to the [n] of its passage (steps from "
             'one passage share its [n]) or "", like steps: [{step: "One action from that passage", source: "[1]"}]'
@@ -258,9 +259,9 @@ def test_run_11_steps_citing_n_and_a_file_name_get_the_passage_numbering_once(tm
     s.write_text(s.read_text().replace('        - {step: Block 203.0.113.45 at the VPN gateway, source: "[1]"}\n',
                                        TWO_STEPS.replace("SRC", "[1] vpn.md")))
     code, out = run_check(tmp_path, capsys)
-    line = next(line for line in out.splitlines() if line.startswith("FAIL"))
-    assert code == 1 and out.count("FAIL") == 1
-    assert line.startswith('FAIL  triage: example "Spray": mock cites "[1] vpn.md", but a source must be only [n]')
+    line = next(line for line in out.splitlines() if line.startswith("note"))
+    assert code == 0 and "FAIL" not in out and out.count("note") == 1
+    assert line.startswith('note  triage: example "Spray": mock cites "[1] vpn.md", but a source must be only [n]')
     assert "[1] vpn.md (Contain);" in line and 'source: "[1]"' in line and "share its [n]" in line
 
 
@@ -624,7 +625,7 @@ def recording_fetch(screens, calls):
             return 200, {"commit": "abc"}
         if url.endswith("/api/screens"):
             return 200, screens
-        return 200, {"mocked": True}
+        return 200, {"mocked": True, "answer": {"text": "Mock answer for this example screen."}}
     return fetch
 
 
@@ -710,12 +711,13 @@ def test_smoke_prints_each_checklists_step_count_and_the_file_each_step_cites(ca
                          "model": "m", "timings": {"model_ms": 1000}}
         return 200, {}
 
-    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("FAIL  review         TKT-4-0401 fat finger")
+    assert lines[0].startswith("ok    review         TKT-4-0401 fat finger")
     assert lines[1] == ('  steps 5: [1] price-checks.md, [3] restricted-and-identity.md, [9] (not listed), '
                         '"order-limits.md" (not [n]), no source')
-    assert len(lines) == 4 and lines[-1] == "1 example, 0 ok, 1 failed"
+    assert lines[2] == "  note: 1 step cites a source in steps that is not [n]"
+    assert len(lines) == 5 and lines[-1] == "1 example, 1 ok"
     answer["steps"][3]["source"] = "[2]"
     assert smoke.main(url="https://x", fetch=fetch, env={}) == 0
     lines = capsys.readouterr().out.splitlines()
@@ -739,65 +741,79 @@ def answer_fetch(answer, sources=(), status=200):
 
 
 WHERE = f"FAIL  {'review':<14} {'TKT-4-0402 over limit':<30} "
+OK = f"ok    {'review':<14} {'TKT-4-0402 over limit':<30} "
 REASONS = "Hold: the order value is three times the client's maximum order size."
+
+
+def notes_run(capsys, answer, sources=()):
+    """make smoke on one answer: exit code 0, one ok line, and the lines after it up to the summary."""
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith(OK) and lines[-2:] == ["", "1 example, 1 ok"], lines
+    return lines[0], lines[1:-2]
 
 
 @pytest.mark.parametrize("text,size", [("hold", "is only 1 word"), ("Reject.", "is only 1 word"),
                                        ("Hold: over the limit.", "is only 4 words"), ("  ", "is empty")])
-def test_smoke_fails_an_answer_that_is_only_the_verdict_word(capsys, text, size):
-    answer = {"risk": {"value": 60, "label": "Medium"}, "assessment": text}
-    assert smoke.main(url="https://x", fetch=answer_fetch(answer), env={}) == 1
-    assert capsys.readouterr().out.splitlines() == [
-        f"{WHERE}the assessment text {size}, too short to explain anything; change app/prompts/review.md so "
-        f"assessment gives the verdict and the reasons for it in plain sentences",
-        "", "1 example, 0 ok, 1 failed"]
+def test_smoke_notes_an_answer_that_is_only_the_verdict_word_and_still_passes(capsys, text, size):
+    _, after = notes_run(capsys, {"risk": {"value": 60, "label": "Medium"}, "assessment": text})
+    assert after == [f"  note: the assessment text {size}"]
 
 
-def test_smoke_fails_steps_whose_source_is_not_a_passage_label(capsys):
+def test_smoke_notes_steps_whose_source_is_not_a_passage_label(capsys):
     steps = [{"step": "Hold the order for a limit review", "source": "1"},
              {"step": "Ask the client to split the order", "source": "2"},
              {"step": "Record the hold in the desk log", "source": "4"}]
-    answer = {"assessment": REASONS, "steps": steps}
     sources = [{"n": 1, "source": "order-limits.md", "heading": "Action"}]
-    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 1
-    assert capsys.readouterr().out.splitlines() == [
-        f"{WHERE}3 steps cite a source in steps that is not a [n] label; change app/prompts/review.md so each "
-        f"step's source is only the [n] of the passage it comes from, or empty",
-        '  steps 3: "1" (not [n]), "2" (not [n]), "4" (not [n])',
-        "", "1 example, 0 ok, 1 failed"]
+    _, after = notes_run(capsys, {"assessment": REASONS, "steps": steps}, sources)
+    assert after == ['  steps 3: "1" (not [n]), "2" (not [n]), "4" (not [n])',
+                     "  note: 3 steps cite a source in steps that is not [n]"]
 
 
 @pytest.mark.parametrize("step", ["order-limits.md", "[1]", "3", "2. price-checks.md [1]", "[1] order-limits"])
-def test_smoke_fails_a_step_that_is_only_a_citation_number_or_file_name(capsys, step):
+def test_smoke_notes_a_step_that_is_only_a_citation_number_or_file_name(capsys, step):
     answer = {"assessment": REASONS, "steps": [{"step": "Hold the order for a limit review", "source": "[1]"},
                                                {"step": step, "source": "[1]"}]}
     sources = [{"n": 1, "source": "order-limits.md", "heading": "Action"}]
-    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 1
-    assert capsys.readouterr().out.splitlines() == [
-        f"{WHERE}1 step says nothing in steps beyond a number, citation or file name; change "
-        f"app/prompts/review.md so each step says in words what to do and puts the [n] only in its source",
-        "  steps 2: [1] order-limits.md, [1] order-limits.md",
-        "", "1 example, 0 ok, 1 failed"]
+    _, after = notes_run(capsys, answer, sources)
+    assert after == ["  steps 2: [1] order-limits.md, [1] order-limits.md",
+                     "  note: 1 step says nothing in steps beyond a number, citation or file name"]
 
 
-def test_smoke_names_the_prompt_fix_when_a_live_answer_puts_json_in_a_text_block(capsys):
-    error = "the answer did not fit the screen: assessment must be text"
+@pytest.mark.parametrize("error", ["the answer did not fit the screen: assessment must be text",
+                                   "the fast model did not return JSON (412 characters): {\"assessment\": \"\\* Hold"])
+def test_smoke_fails_a_live_answer_that_is_not_plain_text_and_says_what_to_tell_the_prompt(capsys, error):
     assert smoke.main(url="https://x", fetch=answer_fetch({"error": error}, status=422), env={}) == 1
-    assert capsys.readouterr().out.splitlines()[0] == (
-        f"{WHERE}{error}; change app/prompts/review.md to write plain text in the assessment block, not JSON, "
-        f"and keep the reasons")
+    assert capsys.readouterr().out.splitlines() == [
+        f"{WHERE}{error}; tell the prompt to answer in plain sentences without markdown or backslashes; never "
+        f"change the examples", "", "1 example, 0 ok, 1 failed"]
+
+
+def test_smoke_fails_other_run_errors_as_they_are(capsys):
     error = "the answer did not fit the screen: issues must be a list of rows, each with Check, Result"
     assert smoke.main(url="https://x", fetch=answer_fetch({"error": error}, status=422), env={}) == 1
     assert capsys.readouterr().out.splitlines()[0] == f"{WHERE}{error}"
+    errored = answer_fetch(None)
+
+    def fetch(method, url, body=None, timeout=None):
+        return (200, {"error": "the fast model is unreachable"}) if url.endswith("/run") else errored(method, url)
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
+    assert capsys.readouterr().out.splitlines()[0] == f"{WHERE}the fast model is unreachable"
+    assert smoke.main(url="https://x", fetch=answer_fetch({}, status=502), env={}) == 1
+    assert capsys.readouterr().out.splitlines()[0] == f"{WHERE}HTTP 502"
+
+
+@pytest.mark.parametrize("answer", [{}, {"assessment": "  ", "steps": []}, None, {"assessment": ""}])
+def test_smoke_fails_an_empty_answer(capsys, answer):
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer), env={}) == 1
+    assert capsys.readouterr().out.splitlines() == [f"{WHERE}the answer is empty", "", "1 example, 0 ok, 1 failed"]
 
 
 @pytest.mark.parametrize("text", ['{"verdict": "reject", "reasons": "limit far from the price", "risk": 90}',
                                   ' [{"reason": "over the limit"}] '])
-def test_smoke_fails_a_text_block_that_holds_json(capsys, text):
-    assert smoke.main(url="https://x", fetch=answer_fetch({"assessment": text}), env={}) == 1
-    assert capsys.readouterr().out.splitlines()[0] == (
-        f"{WHERE}the assessment text is JSON; change app/prompts/review.md to write plain text in the assessment "
-        f"block, not JSON, and keep the reasons")
+def test_smoke_notes_a_text_block_that_holds_json(capsys, text):
+    _, after = notes_run(capsys, {"assessment": text})
+    assert after == ["  note: the assessment text is JSON"]
 
 
 @pytest.mark.parametrize("text", ["[1] Reject: the limit is 25 percent above the saved price.",
@@ -810,25 +826,27 @@ def test_smoke_passes_explained_text_and_steps_that_share_a_citation(capsys, tex
                         {"step": "Escalate", "source": ""}]}
     sources = [{"n": 1, "source": "price-checks.md", "heading": "Action"}]
     assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 0
-    assert "FAIL" not in capsys.readouterr().out
-
-
-def test_smoke_never_prints_the_answer_or_input_values_in_a_quality_failure(capsys):
-    answer = {"assessment": "DE25 6835 2481", "steps": [{"step": "512-48-7392", "source": "[1]"}]}
-    assert smoke.main(url="https://x", fetch=answer_fetch(answer, [{"n": 1, "source": "a.md"}]), env={}) == 1
     out = capsys.readouterr().out
-    assert "DE25" not in out and "512-48" not in out and out.count("FAIL") == 2
+    assert "FAIL" not in out and "note:" not in out
+
+
+def test_smoke_notes_never_print_the_answer_values(capsys):
+    answer = {"assessment": "DE25 6835 2481", "steps": [{"step": "512-48-7392", "source": "[1]"}]}
+    _, after = notes_run(capsys, answer, [{"n": 1, "source": "a.md"}])
+    notes = [line for line in after if line.startswith("  note:")]
+    assert len(notes) == 2 and not any("DE25" in n or "512-48" in n for n in notes)
 
 
 @pytest.mark.parametrize("app", ["examples/alert-triage/app", "examples/netconf-guard/app", "app"])
-def test_no_shipped_example_answer_is_flagged_as_too_thin(app, capsys):
+def test_no_shipped_example_answer_gets_a_note(app, capsys):
     tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(ROOT / app), "LLM_MOCK": "1"})))
     for screen in tc.get("/api/screens").json():
         for i, _ in enumerate(screen["examples"]):
             body = tc.post(f"/api/screens/{screen['name']}/run", json={"example": i}).json()
-            assert smoke.thin_answer(body["answer"], screen["name"], body["sources"]) == [], (app, screen["name"], i)
+            assert smoke.answer_notes(body["answer"], body["sources"]) == [], (app, screen["name"], i)
     assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=ROOT / app) == 0
-    assert "FAIL" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "FAIL" not in out and "note:" not in out
 
 
 def test_smoke_shows_the_steps_and_cited_files_of_a_real_app_run(tmp_path, capsys):
@@ -937,16 +955,16 @@ def client_fetch(tc):
     return fetch
 
 
-def test_smoke_fails_an_answer_that_repeats_identifiers_from_its_inputs_and_never_prints_them(tmp_path, capsys):
+def test_smoke_notes_an_answer_that_repeats_identifiers_from_its_inputs_and_never_prints_them(tmp_path, capsys):
     tc = echo_app(tmp_path, "DOB: 1979-11-02\nIBAN: DE25 6835 2481 0731 9462 05",
                   "Likely password spray on j.ortiz, born 1979-11-02, IBAN DE256835 24810731946205.")
-    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=tmp_path) == 1
+    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=tmp_path) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == (
-        "FAIL  triage         Spray                          the answer repeats the date of birth and IBAN from "
-        "the inputs; change app/prompts/triage.md so the answer says only whether each is present, never the value")
+    lines = out.splitlines()
+    assert lines[0].startswith("ok    triage         Spray") and lines[0].endswith("mock answer (LLM_MOCK=1 on the server)")
+    assert "  note: the answer repeats the date of birth and IBAN from the inputs" in lines
     assert "1979-11-02" not in out and "DE25" not in out
-    assert out.endswith("\n1 example, 0 ok, 1 failed\n")
+    assert out.endswith("\n1 example, 1 ok\n")
 
 
 def test_smoke_finds_a_repeated_identifier_in_an_answer_from_an_app_image_that_predates_the_check(tmp_path, capsys):
@@ -960,10 +978,9 @@ def test_smoke_finds_a_repeated_identifier_in_an_answer_from_an_app_image_that_p
                          "mocked": False, "tier": "smart", "model": "m", "timings": {"model_ms": 900}}
         return 200, {"commit": "abc"}
 
-    assert smoke.main(url="https://app.example", fetch=fetch, env={"APP_DIR": str(tmp_path)}) == 1
+    assert smoke.main(url="https://app.example", fetch=fetch, env={"APP_DIR": str(tmp_path)}) == 0
     out = capsys.readouterr().out
-    assert ("the answer repeats the national ID from the inputs; change app/prompts/triage.md so the answer says "
-            "only whether it is present, never the value") in out
+    assert "  note: the answer repeats the national ID from the inputs\n" in out
     assert "512" not in out
 
 

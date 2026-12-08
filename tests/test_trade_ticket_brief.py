@@ -58,7 +58,14 @@ def test_each_brief_keeps_the_shared_safety_lines(name):
 
 @pytest.mark.parametrize("name", STEPS[1:])
 def test_briefs_after_step_1_never_fix_a_live_failure_in_the_copied_hook(name):
-    assert "so change the prompt or screen, never the copied hook" in flat(name)
+    assert "so change the prompt, never the screen or the copied hook" in flat(name)
+
+
+@pytest.mark.parametrize("name", STEPS)
+def test_no_brief_makes_the_agent_chase_smoke_answer_quality(name):
+    text = flat(name)
+    for gone in ("`make smoke` fails", "smoke fails", "is a failure", "smoke steps lines"):
+        assert gone not in text, f"{name} still says {gone}"
 
 
 @pytest.mark.parametrize("name", STEPS)
@@ -69,32 +76,26 @@ def test_no_brief_mentions_what_the_redesign_dropped(name):
         assert gone not in text, f"{name} still mentions {gone}"
 
 
-def test_step_1_tickets_carry_synthetic_pii_that_the_answer_never_repeats():
+def test_step_1_answer_never_repeats_the_synthetic_pii():
     text = flat("step-1-build.md")
     assert "never repeats the client's date of birth, national ID or IBAN from the ticket" in text
-    assert "`make smoke` fails an answer that does" in text
-    assert "made-up date of birth, national ID and IBAN" in text
-    assert "no free-text note" in text and "Call no MCP server" in text
+    assert "Call no MCP server" in text and "add no `knowledge/` yet" in text
 
 
-def test_step_1_starts_from_the_skill_and_pins_the_verdict_and_tickets():
+def test_step_1_starts_from_the_skill_and_pins_the_verdict():
     text = flat("step-1-build.md")
-    assert "Read `skills/base-app/SKILL.md` first" in text and "`examples/alert-triage/app/`" in text
-    assert "`text` block, not a score or object, and its text starts with release, hold or reject" in text
-    assert "add no `knowledge/` yet" in text
-    assert "Inputs are `ticket`, the pasted ticket, and `client`, an optional select" in text
+    assert "Read `skills/base-app/SKILL.md` first" in text
+    assert "asks for `assessment` in plain sentences: release, hold or reject first, then the reasons" in text
+    assert "`app/app.yaml` with `screens: [review]`" in text
 
 
-def test_step_1_copies_the_shipped_data_and_invents_none():
+def test_step_1_copies_the_shipped_screen_and_data_and_invents_none():
     text = flat("step-1-build.md")
-    assert "`catalog/trade-ticket-check/data/`" in text
-    assert "make up no clients, tickets or numbers" in text
-    assert "Copy `clients.csv` and `restricted.csv` into `data/` unchanged" in text
-    assert "copied word for word with `<team>` replaced by the two-digit team number" in text
-    assert all(f"`{name}`" in text for name in TICKETS)
-    assert "as a YAML `|` block with real line breaks, never `\\n`" in text
-    assert "Each example also picks that ticket's client in the client select." in text
-    for gone in ("25 percent", "three times", "placeholders", "CL-1002", "512-48-7392"):
+    assert "copy `catalog/trade-ticket-check/review.yaml` to `app/screens/review.yaml` unchanged" in text
+    assert "Never edit its inputs, examples, answer blocks or commented lines." in text
+    assert ("Copy `clients.csv` and `restricted.csv` from `catalog/trade-ticket-check/data/` into `app/data/` "
+            "unchanged. Make up no clients, tickets or numbers.") in text
+    for gone in ("25 percent", "three times", "placeholders", "CL-1002", "512-48-7392", "`<team>` replaced"):
         assert gone not in text, f"step 1 still says {gone}"
 
 
@@ -111,17 +112,16 @@ def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
 def test_step_2_copies_the_shipped_hook_and_never_edits_it():
     text = flat("step-2-prices.md")
     assert "copy `catalog/trade-ticket-check/hooks.py` to `app/hooks.py` unchanged and never edit the copy" in text
-    assert "reads the `ticket` and `client` inputs and returns `desk_verdict`, `desk_reasons` and `desk_risk`" in text
-    assert "keep the inputs and examples as step 1 made them" in text
-    assert ("The answer is plain text, not JSON: the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, "
-            "then the desk risk") in text
-    assert "`{{ desk_risk }}`" in text and "`make check` fails on a name it never uses" in text
+    assert "Its `prepare(ctx)` returns `desk_verdict`, `desk_reasons` and `desk_risk`" in text
+    assert "Never edit `app/screens/review.yaml` or rename its blocks; change only the prompt" in text
+    assert ("`assessment` is plain text, the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, then risk "
+            "`{{ desk_risk }}` out of 100") in text
     assert "Work out the verdict" not in text
 
 
 def test_step_2_never_reprices_the_tickets():
     text = flat("step-2-prices.md")
-    assert "Never reprice or edit a ticket" in text
+    assert "Never edit `app/screens/review.yaml`" in text
     assert "a market order at the saved price, a limit order at its limit" in text
     assert "market orders skip this rule" in text
     assert "`allowed_instruments`" in text and "a picked client not the ticket's, hold" in text
@@ -140,7 +140,8 @@ def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     assert "Wait for that same call to finish" in text and "never start a second call" in text
     assert ("Use only `ask_wiki_question`, once; never call `read_wiki_structure` or `read_wiki_contents`."
             in text)
-    assert "showing `{{ desk_risk }}` from the copied hook" in text
+    assert ("In `app/screens/review.yaml` uncomment only the `knowledge:` and `risk` lines; fill risk with "
+            "`{{ desk_risk }}`.") in text
     assert "worked out" not in text
 
 

@@ -59,7 +59,8 @@ quick end-to-end demo. Then either:
    the prompt to its step (usually the next one `app/` does not have yet), take every detail the
    prompt leaves out from that step, and build only that step. Later prompts in the same chat
    continue the same brief even when they do not name it.
-2. Write or change files in `app/`. One request changes one building block.
+2. Write or change files in `app/`. One request changes one building block. A file the brief
+   ships ready-made, such as a screen or `hooks.py`, is copied unchanged and edited only where a brief says.
 3. Run `make check`. It lists every problem it finds in one run, each naming the file and the fix; fix them all, then run it again (`skip` lines run once the problems above are fixed).
    `make dev` is for a person at a terminal; never run it as an agent, `make check` already runs every example.
 4. `git add app && git commit -m "<what changed>" && git push`, then `make wait` and `make smoke`.
@@ -71,12 +72,12 @@ quick end-to-end demo. Then either:
    local files, so push and `make wait` before it tests a change.
    It runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
-   machine cannot reach the app. It fails an answer that repeats a date of birth, national ID,
-   IBAN, passport or account number from its inputs, a text block under 6 words or holding JSON, and a step that
-   cites anything but a `[n]` label or is only a number, citation or file name.
+   machine cannot reach the app. It fails only a run that errors or returns an empty answer.
+   make smoke notes are advice, not failures; once all examples are ok, stop and report.
    If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
 5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
-   lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
+   lines as printed, or that it was skipped. Report smoke results only after it has run and you
+   have read its output; never predict them. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
    never write one from the team number, namespace or cluster name.
 
 ## app/ layout
@@ -188,7 +189,7 @@ least one. A file input in an example names a file in `data/`. Multi-line exampl
 returns in `make check`: write it as the ideal answer, in the
 same shape as the blocks. A checklist `source` is only `[n]`, like `"[2]"`, never a file name, and
 steps from one passage share its `[n]`. A mock's n is that example's search order, the same as live;
-`make check` lists the passages when a source is wrong.
+`make check` prints a `note` listing the passages when a source is wrong.
 
 ## prompts/<name>.md
 

@@ -184,8 +184,9 @@ first. Follow catalog/trade-ticket-check/step-3a-policies.md.
 
 Prompt 3a is the last build prompt. After each prompt, open your app and check:
 
-- **Prompt 1:** three examples, copied from the sample tickets in the catalog: the fat finger, the
-  over-limit order and the normal order. Run gives release, hold or reject with a short reason
+- **Prompt 1:** the harness copies the ready-made screen from the catalog, with three examples
+  holding the sample tickets: the fat finger, the over-limit order and the normal order. Run gives
+  release, hold or reject with a short reason
   that quotes the ticket and never repeats the client's date of birth, national ID or IBAN. The
   verdict can still be wrong here: the app has no prices yet.
 - **Prompt 2:** the harness fetches current prices from the `cryptocom` market data server while
@@ -301,7 +302,6 @@ So you can follow along in its replies:
 4. `make wait`: waits for your repo's build and deploy, then prints the new version and your app
    URL. The harness reports both exactly as printed and never makes up a URL.
 5. `make smoke`: runs every example of each screen against the real models and reports the
-   times, the start of each answer and any score. It fails an answer that repeats a date of birth,
-   national ID, IBAN, passport or account number from its inputs, a text block under 6 words or holding JSON,
-   and a step that cites anything but a `[n]` label or is only a number, citation or file name. If the harness's machine cannot reach your app, it says skipped: open the app and click
+   times, the start of each answer and any score. It fails only a run that errors or returns an
+   empty answer; a `note:` line is advice, not a failure. If the harness's machine cannot reach your app, it says skipped: open the app and click
    an example yourself.

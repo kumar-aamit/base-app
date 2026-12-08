@@ -14,10 +14,9 @@ prices, with the numbers that decided it.
   Not in the client's `allowed_instruments` or a picked client not the ticket's, hold; else release.
 - The rules ship ready-made in code, not in the model, because the fast 8B model garbles numbers:
   copy `catalog/trade-ticket-check/hooks.py` to `app/hooks.py` unchanged and never edit the copy.
-  Its `prepare(ctx)` reads the `ticket` and `client` inputs and returns `desk_verdict`, `desk_reasons`
-  and `desk_risk`. Never reprice or edit a ticket; keep the inputs and examples as step 1 made them.
-- The answer is plain text, not JSON: the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, then
-  the desk risk `{{ desk_risk }}` out of 100; `make check` fails on a name it never uses.
+  Its `prepare(ctx)` returns `desk_verdict`, `desk_reasons` and `desk_risk`.
+- Never edit `app/screens/review.yaml` or rename its blocks; change only the prompt: `assessment` is
+  plain text, the verdict `{{ desk_verdict }}`, then `{{ desk_reasons }}`, then risk `{{ desk_risk }}` out of 100.
 
 Done when the fat finger is a reject, the over-limit order a hold and the normal order a release, each
 quoting its key numbers and when the prices were fetched (wording may vary).
@@ -26,5 +25,5 @@ Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report
-only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt or
-screen, never the copied hook. Never report success while a check fails.
+only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt,
+never the screen or the copied hook. Never report success while a check fails.
