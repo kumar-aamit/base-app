@@ -44,6 +44,7 @@ def test_each_brief_keeps_the_shared_safety_lines(name):
     text = flat(name)
     assert "never change files outside `app/`" in text
     assert "Build nothing beyond this brief." in text
+    assert "Build only this step; do not read or start the next step file." in text
     assert "as `make wait` printed them" in text
     assert "the mocks cannot fix it" in text
     assert "Never report success while a check fails." in text
@@ -129,7 +130,9 @@ def test_step_3b_asks_for_action_steps_only_for_rules_that_fired():
     text = flat("step-3b-checks.md")
     assert "one step for each desk rule that fired, following the desk reasons `prepare(ctx)` returns" in text
     assert "never a data line" in text and "does not restate the risk value" in text
-    assert "cites as `[n]` a passage the app lists under that answer" in text
+    assert "each headed `[n] <file>`, and n is different for each answer" in text
+    assert "cite as `[n]` the n shown before the passage" in text
+    assert "never fixed numbers per file" in text
     assert "do not edit `knowledge/` files or `hooks.py`" in text
     assert "The prompt asks for at most three steps." in text
     assert "from the policy that covers that rule" in text
@@ -139,6 +142,8 @@ def test_step_3b_is_done_only_when_smoke_shows_the_steps_and_the_reply_repeats_t
     text = flat("step-3b-checks.md")
     assert "`make smoke` shows at most three steps for each example" in text
     assert "each an action whose source is the policy that covers that rule" in text
+    assert "Every file cited in the `make smoke` steps lines is the policy that covers that step's rule" in text
+    assert "a wrong file is a failure to fix, not minor" in text
     assert "final reply lists the steps exactly as `make smoke` printed them" in text
     assert "one to three" not in text
 
