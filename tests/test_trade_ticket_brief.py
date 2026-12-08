@@ -120,6 +120,8 @@ def test_step_3a_asks_deepwiki_once_and_falls_back_when_blocked():
     assert "`Source: CCXT documentation via DeepWiki`" in text
     assert "blocked by AI Defense" in text and "`Source: desk brief`" in text
     assert "Wait for that same call to finish" in text and "never start a second call" in text
+    assert ("Use only `ask_wiki_question`, once; never call `read_wiki_structure` or `read_wiki_contents`."
+            in text)
     assert "`prepare(ctx)` in `hooks.py` also returns the risk worked out from the desk verdict" in text
 
 
@@ -129,6 +131,16 @@ def test_step_3b_asks_for_action_steps_only_for_rules_that_fired():
     assert "never a data line" in text and "does not restate the risk value" in text
     assert "cites as `[n]` a passage the app lists under that answer" in text
     assert "do not edit `knowledge/` files or `hooks.py`" in text
+    assert "The prompt asks for at most three steps." in text
+    assert "from the policy that covers that rule" in text
+
+
+def test_step_3b_is_done_only_when_smoke_shows_the_steps_and_the_reply_repeats_them():
+    text = flat("step-3b-checks.md")
+    assert "`make smoke` shows at most three steps for each example" in text
+    assert "each an action whose source is the policy that covers that rule" in text
+    assert "final reply lists the steps exactly as `make smoke` printed them" in text
+    assert "one to three" not in text
 
 
 def test_catalog_brief_names_only_the_existing_step_files():

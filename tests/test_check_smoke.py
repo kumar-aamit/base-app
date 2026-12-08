@@ -621,10 +621,53 @@ def test_smoke_prints_each_answers_scores_and_the_start_of_its_first_text_block(
     assert lines[0].startswith("ok    review         TKT-4-0401 fat finger           ")
     assert lines[0].endswith('fast model 3.90 s  nemotron-nano-8b  risk 88  "Reject: the limit price 81,250.00 '
                              'is 25.0 percent above the last price 65,000..."')
-    assert lines[1].endswith('risk 12  "Release: within limits."')
+    assert lines[1] == "  steps 1: no source"
+    assert lines[2].endswith('risk 12  "Release: within limits."')
     assert lines[-1] == "2 examples, 2 ok"
     assert smoke.preview({"text": "a" * 200}) == '"' + "a" * 77 + '..."'
     assert smoke.preview(None) == "" and smoke.preview({"steps": []}) == ""
+
+
+def test_smoke_prints_each_checklists_step_count_and_the_file_each_step_cites(capsys):
+    answer = {"risk": {"value": 85, "label": "High"}, "assessment": "Reject: restricted instrument.",
+              "steps": [{"step": "Check the price", "source": "[1]"},
+                        {"step": "Block the order", "source": " [3] "},
+                        {"step": "Call compliance", "source": "[9]"},
+                        {"step": "Log it", "source": "order-limits.md"},
+                        {"step": "Tell the trader"}],
+              "rows": [{"field": "price"}]}
+    sources = [{"n": 1, "source": "price-checks.md", "heading": "Check"},
+               {"n": 2, "source": "order-limits.md", "heading": "Action"},
+               {"n": 3, "source": "restricted-and-identity.md", "heading": "Action"}]
+
+    def fetch(method, url, body=None, timeout=None):
+        if url.endswith("/api/screens"):
+            return 200, [{"name": "review", "examples": ["TKT-4-0401 fat finger"]}]
+        if url.endswith("/run"):
+            return 200, {"answer": answer, "sources": sources, "mocked": False, "tier": "fast",
+                         "model": "m", "timings": {"model_ms": 1000}}
+        return 200, {}
+
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("ok    review         TKT-4-0401 fat finger")
+    assert lines[1] == ('  steps 5: [1] price-checks.md, [3] restricted-and-identity.md, [9] (not listed), '
+                        '"order-limits.md" (not [n]), no source')
+    assert len(lines) == 4 and lines[-1] == "1 example, 1 ok"
+    assert smoke.checklists(None, None) == [] and smoke.checklists({"steps": []}, sources) == []
+
+
+def test_smoke_shows_the_steps_and_cited_files_of_a_real_app_run(tmp_path, capsys):
+    tc = TestClient(create_app(make_app(tmp_path)))
+
+    def fetch(method, url, body=None, timeout=None):
+        r = tc.request(method, url.replace("https://app.example", ""), json=body)
+        return r.status_code, r.json()
+
+    assert smoke.main(url="https://app.example", fetch=fetch, env={}) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("ok    triage") and lines[1] == "  checklist 1: [1] vpn.md"
+    assert lines[-1] == "1 example, 1 ok"
 
 
 def test_smoke_skips_when_the_app_is_unreachable(capsys):

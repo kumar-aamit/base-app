@@ -9,6 +9,7 @@ searches the desk's written policies.
   notional min, precision), where do they come from, and what should a trading desk check against
   them?" Wait for that same call to finish, even if it takes a minute or two or runs in the
   background; never start a second call. Never retry or reword it.
+- Use only `ask_wiki_question`, once; never call `read_wiki_structure` or `read_wiki_contents`.
 - Write three short policies in `knowledge/` (price checks, order limits, restricted instruments and
   client identity) with When it applies, Check, Action and Escalate, matching the step 2 rules.
 - The order-limits Check section sums up the DeepWiki answer in a few plain lines with no code or URL
