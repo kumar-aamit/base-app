@@ -1,5 +1,6 @@
 """`make smoke`: run every example of each screen (SMOKE_FIRST=1: only the first) against the deployed app."""
 import os
+import re
 import sys
 import time
 
@@ -34,6 +35,28 @@ def preview(answer) -> str:
     if len(text) > PREVIEW:
         text = text[:PREVIEW - 3].rstrip() + "..."
     return "  ".join(scores + ([f'"{text}"'] if text else []))
+
+
+def cited(ref, files: dict[int, str]) -> str:
+    ref = str(ref or "").strip()
+    if not ref:
+        return "no source"
+    match = re.fullmatch(r"\[(\d+)\]", ref)
+    if not match:
+        return f'"{ref}" (not [n])'
+    return f"{ref} {files.get(int(match.group(1)), '(not listed)')}"
+
+
+def checklists(answer, sources) -> list[str]:
+    """Each checklist block as `  key N: [n] file, ...`, n mapped to the file the reply lists as source n."""
+    if not isinstance(answer, dict):
+        return []
+    files = {s["n"]: s["source"] for s in sources or [] if isinstance(s, dict) and "n" in s and "source" in s}
+    lines = []
+    for key, value in answer.items():
+        if isinstance(value, list) and value and all(isinstance(i, dict) and "step" in i for i in value):
+            lines.append(f"  {key} {len(value)}: " + ", ".join(cited(i.get("source"), files) for i in value))
+    return lines
 
 
 def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None) -> int:
@@ -89,6 +112,8 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
                 how = f"{body['tier']} model {model_s:.2f} s  {body['model']}"
             seen = preview(body.get("answer"))
             print(f"ok    {where} {total:6.2f} s  {how}" + (f"  {seen}" if seen else ""))
+            for line in checklists(body.get("answer"), body.get("sources")):
+                print(line)
     print(f"\n{ran} example{'' if ran == 1 else 's'}, {ran - failures} ok"
           + (f", {failures} failed" if failures else ""))
     if skipped:
