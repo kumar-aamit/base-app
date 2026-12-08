@@ -621,8 +621,8 @@ def test_smoke_runs_every_example_unless_smoke_first(capsys):
 def test_smoke_prints_each_answers_scores_and_the_start_of_its_first_text_block(capsys):
     verdict = "Reject: the limit price 81,250.00 is 25.0 percent above the last price 65,000.00 from " \
               "Crypto.com Exchange at 09:30 UTC."
-    answers = [{"risk": {"value": 88, "label": "High"}, "assessment": verdict, "steps": [{"step": "x"}]},
-               {"risk": {"value": 12, "label": "Low"}, "assessment": "Release:\n  within limits."}]
+    answers = [{"risk": {"value": 88, "label": "High"}, "assessment": verdict, "steps": [{"step": "Block it"}]},
+               {"risk": {"value": 12, "label": "Low"}, "assessment": "Release:\n  within limits for this client."}]
 
     def fetch(method, url, body=None, timeout=None):
         if url.endswith("/api/screens"):
@@ -638,14 +638,14 @@ def test_smoke_prints_each_answers_scores_and_the_start_of_its_first_text_block(
     assert lines[0].endswith('fast model 3.90 s  nemotron-nano-8b  risk 88  "Reject: the limit price 81,250.00 '
                              'is 25.0 percent above the last price 65,000..."')
     assert lines[1] == "  steps 1: no source"
-    assert lines[2].endswith('risk 12  "Release: within limits."')
+    assert lines[2].endswith('risk 12  "Release: within limits for this client."')
     assert lines[-1] == "2 examples, 2 ok"
     assert smoke.preview({"text": "a" * 200}) == '"' + "a" * 77 + '..."'
     assert smoke.preview(None) == "" and smoke.preview({"steps": []}) == ""
 
 
 def test_smoke_prints_each_checklists_step_count_and_the_file_each_step_cites(capsys):
-    answer = {"risk": {"value": 85, "label": "High"}, "assessment": "Reject: restricted instrument.",
+    answer = {"risk": {"value": 85, "label": "High"}, "assessment": "Reject: the desk does not trade this instrument.",
               "steps": [{"step": "Check the price", "source": "[1]"},
                         {"step": "Block the order", "source": " [3] "},
                         {"step": "Call compliance", "source": "[9]"},
@@ -664,13 +664,96 @@ def test_smoke_prints_each_checklists_step_count_and_the_file_each_step_cites(ca
                          "model": "m", "timings": {"model_ms": 1000}}
         return 200, {}
 
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("FAIL  review         TKT-4-0401 fat finger")
+    assert lines[1] == ('  steps 5: [1] price-checks.md, [3] restricted-and-identity.md, [9] (not listed), '
+                        '"order-limits.md" (not [n]), no source')
+    assert len(lines) == 4 and lines[-1] == "1 example, 0 ok, 1 failed"
+    answer["steps"][3]["source"] = "[2]"
     assert smoke.main(url="https://x", fetch=fetch, env={}) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("ok    review         TKT-4-0401 fat finger")
     assert lines[1] == ('  steps 5: [1] price-checks.md, [3] restricted-and-identity.md, [9] (not listed), '
-                        '"order-limits.md" (not [n]), no source')
-    assert len(lines) == 4 and lines[-1] == "1 example, 1 ok"
+                        '[2] order-limits.md, no source')
     assert smoke.checklists(None, None) == [] and smoke.checklists({"steps": []}, sources) == []
+
+
+def answer_fetch(answer, sources=(), status=200):
+    def fetch(method, url, body=None, timeout=None):
+        if url.endswith("/api/screens"):
+            return 200, [{"name": "review", "examples": ["TKT-4-0402 over limit"]}]
+        if url.endswith("/run"):
+            if status != 200:
+                return status, answer
+            return 200, {"answer": answer, "sources": list(sources), "mocked": False, "tier": "fast",
+                         "model": "m", "timings": {"model_ms": 1000}}
+        return 200, {}
+    return fetch
+
+
+WHERE = f"FAIL  {'review':<14} {'TKT-4-0402 over limit':<30} "
+REASONS = "Hold: the order value is three times the client's maximum order size."
+
+
+@pytest.mark.parametrize("text,size", [("hold", "is only 1 word"), ("Reject.", "is only 1 word"),
+                                       ("Hold: over the limit.", "is only 4 words"), ("  ", "is empty")])
+def test_smoke_fails_an_answer_that_is_only_the_verdict_word(capsys, text, size):
+    answer = {"risk": {"value": 60, "label": "Medium"}, "assessment": text}
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer), env={}) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"{WHERE}the assessment text {size}, too short to explain anything; change app/prompts/review.md so "
+        f"assessment gives the verdict and the reasons for it in plain sentences",
+        "", "1 example, 0 ok, 1 failed"]
+
+
+def test_smoke_fails_steps_whose_source_is_not_a_passage_label(capsys):
+    steps = [{"step": "Hold the order for a limit review", "source": "1"},
+             {"step": "Ask the client to split the order", "source": "2"},
+             {"step": "Record the hold in the desk log", "source": "4"}]
+    answer = {"assessment": REASONS, "steps": steps}
+    sources = [{"n": 1, "source": "order-limits.md", "heading": "Action"}]
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"{WHERE}3 steps cite a source in steps that is not a [n] label; change app/prompts/review.md so each "
+        f"step's source is only the [n] of the passage it comes from, or empty",
+        '  steps 3: "1" (not [n]), "2" (not [n]), "4" (not [n])',
+        "", "1 example, 0 ok, 1 failed"]
+
+
+@pytest.mark.parametrize("step", ["order-limits.md", "[1]", "3", "2. price-checks.md [1]"])
+def test_smoke_fails_a_step_that_is_only_a_citation_number_or_file_name(capsys, step):
+    answer = {"assessment": REASONS, "steps": [{"step": "Hold the order for a limit review", "source": "[1]"},
+                                               {"step": step, "source": "[1]"}]}
+    sources = [{"n": 1, "source": "order-limits.md", "heading": "Action"}]
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"{WHERE}1 step says nothing in steps beyond a number, citation or file name; change "
+        f"app/prompts/review.md so each step says in words what to do and puts the [n] only in its source",
+        "  steps 2: [1] order-limits.md, [1] order-limits.md",
+        "", "1 example, 0 ok, 1 failed"]
+
+
+def test_smoke_names_the_prompt_fix_when_a_live_answer_puts_json_in_a_text_block(capsys):
+    error = "the answer did not fit the screen: assessment must be text"
+    assert smoke.main(url="https://x", fetch=answer_fetch({"error": error}, status=422), env={}) == 1
+    assert capsys.readouterr().out.splitlines()[0] == (
+        f"{WHERE}{error}; change app/prompts/review.md to write plain text in the assessment block, not JSON, "
+        f"and keep the reasons")
+    error = "the answer did not fit the screen: issues must be a list of rows, each with Check, Result"
+    assert smoke.main(url="https://x", fetch=answer_fetch({"error": error}, status=422), env={}) == 1
+    assert capsys.readouterr().out.splitlines()[0] == f"{WHERE}{error}"
+
+
+@pytest.mark.parametrize("app", ["examples/alert-triage/app", "examples/netconf-guard/app", "app"])
+def test_no_shipped_example_answer_is_flagged_as_too_thin(app, capsys):
+    tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(ROOT / app), "LLM_MOCK": "1"})))
+    for screen in tc.get("/api/screens").json():
+        for i, _ in enumerate(screen["examples"]):
+            body = tc.post(f"/api/screens/{screen['name']}/run", json={"example": i}).json()
+            assert smoke.thin_answer(body["answer"], screen["name"]) == [], (app, screen["name"], i)
+    assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=ROOT / app) == 0
+    assert "FAIL" not in capsys.readouterr().out
 
 
 def test_smoke_shows_the_steps_and_cited_files_of_a_real_app_run(tmp_path, capsys):

@@ -311,5 +311,6 @@ So you can follow along in its replies:
    URL. The harness reports both exactly as printed and never makes up a URL.
 5. `make smoke`: runs every example of each screen against the real models and reports the
    times, the start of each answer and any score. It fails an answer that repeats a date of birth,
-   national ID, IBAN, passport or account number from its inputs. If the harness's machine cannot reach your app, it says skipped: open the app and click
+   national ID, IBAN, passport or account number from its inputs, a text block under 6 words,
+   and a step that cites anything but a `[n]` label or is only a number, citation or file name. If the harness's machine cannot reach your app, it says skipped: open the app and click
    an example yourself.

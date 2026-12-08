@@ -72,7 +72,8 @@ quick end-to-end demo. Then either:
    It runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
    machine cannot reach the app. It fails an answer that repeats a date of birth, national ID,
-   IBAN, passport or account number from its inputs.
+   IBAN, passport or account number from its inputs, a text block under 6 words, and a step that
+   cites anything but a `[n]` label or is only a number, citation or file name.
    If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
 5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
    lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
