@@ -7,7 +7,7 @@ one review screen on the fast model named Trade Ticket Check, site `Trading desk
 
 - The made-up sample data is ready in `catalog/trade-ticket-check/data/`. Use it as it is and make
   up no clients, tickets or numbers. Copy `clients.csv` and `restricted.csv` into `data/` unchanged.
-- Inputs are the pasted ticket and an optional client select fed by `data/clients.csv`.
+- Inputs are `ticket`, the pasted ticket, and `client`, an optional select fed by `data/clients.csv`.
 - The three examples are `ticket-0401-fat-finger.txt`, `ticket-0402-over-limit.txt` and
   `ticket-0403-normal.txt` there, each ticket copied word for word with `<team>` replaced by the
   two-digit team number, such as 03, as a YAML `|` block with real line breaks, never `\n`. Each

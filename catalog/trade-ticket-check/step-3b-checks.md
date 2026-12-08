@@ -24,5 +24,5 @@ Build only this step; do not read or start the next step file.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report
-only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt,
-ticket or hook. Never report success while a check fails.
+only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt or
+screen, never the copied hook. Never report success while a check fails.

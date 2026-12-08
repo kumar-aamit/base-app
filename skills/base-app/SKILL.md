@@ -67,7 +67,9 @@ quick end-to-end demo. Then either:
    prints `v<N> live in <s> s at <url>`, or `deployed ... (this machine cannot reach the app ...)`.
    `live` means the app serves your HEAD commit. A `make wait:` line means it is not: commit and push
    `app/` (`uncommitted changes`, `not pushed`), or the deploy did not land (`live commit ... is not HEAD`).
-   `make smoke` runs every example of each screen live, printing for each its time, any score and
+   `make smoke` runs against the deployed app, the version `make wait` printed, never the mocks or your
+   local files, so push and `make wait` before it tests a change.
+   It runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
    machine cannot reach the app. It fails an answer that repeats a date of birth, national ID,
    IBAN, passport or account number from its inputs.
