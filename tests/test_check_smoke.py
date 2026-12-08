@@ -231,7 +231,53 @@ def test_mock_citing_a_passage_the_search_did_not_find_fails(tmp_path, capsys):
     s = tmp_path / "screens" / "triage.yaml"
     s.write_text(s.read_text().replace('source: "[1]"', 'source: "[3]"'))
     code, out = run_check(tmp_path, capsys)
-    assert code == 1 and "mock cites [3] but the knowledge search found 1 passage(s)" in out
+    assert code == 1
+    assert ('FAIL  triage: example "Spray": mock cites "[3]", but a source must be only [n], one of [1] to [1]; '
+            "this example's search numbers its passages, in the same order as the live app: [1] vpn.md (Contain); "
+            "set each step's source in app/screens/triage.yaml examples[0] to the [n] of its passage (steps from "
+            'one passage share its [n]) or "", like steps: [{step: "One action from that passage", source: "[1]"}]'
+            ) in out.splitlines()
+
+
+TWO_STEPS = ('        - {step: Block 203.0.113.45 at the VPN gateway, source: "SRC"}\n'
+             '        - {step: Reset the password of the account that logged in, source: "SRC"}\n')
+
+
+def test_two_steps_may_cite_the_same_passage(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace('        - {step: Block 203.0.113.45 at the VPN gateway, source: "[1]"}\n',
+                                       TWO_STEPS.replace("SRC", "[1]")))
+    code, out = run_check(tmp_path, capsys)
+    assert code == 0, out
+
+
+def test_run_11_steps_citing_n_and_a_file_name_get_the_passage_numbering_once(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace('        - {step: Block 203.0.113.45 at the VPN gateway, source: "[1]"}\n',
+                                       TWO_STEPS.replace("SRC", "[1] vpn.md")))
+    code, out = run_check(tmp_path, capsys)
+    line = next(line for line in out.splitlines() if line.startswith("FAIL"))
+    assert code == 1 and out.count("FAIL") == 1
+    assert line.startswith('FAIL  triage: example "Spray": mock cites "[1] vpn.md", but a source must be only [n]')
+    assert "[1] vpn.md (Contain);" in line and 'source: "[1]"' in line and "share its [n]" in line
+
+
+def test_a_mock_with_no_passage_to_cite_is_told_to_leave_sources_empty():
+    assert check.citation_fix("triage", 2, ["[2]", "[2]"], []) == (
+        'mock cites "[2]" but the knowledge search finds no passage for this example; set every source in '
+        'app/screens/triage.yaml examples[2] to ""')
+
+
+def test_a_mock_with_json_in_a_text_block_is_told_to_write_plain_text(tmp_path, capsys):
+    make_app(tmp_path)
+    s = tmp_path / "screens" / "triage.yaml"
+    s.write_text(s.read_text().replace("text: Likely password spray with one compromised account.",
+                                       "text: {verdict: reject, risk: 90}"))
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1 and "text must be text; make the mock in app/screens/triage.yaml examples[0] match the " \
+                         "answer blocks; don't write JSON or fields in text, only plain text" in out
 
 
 def test_prompt_that_never_uses_an_input_fails(tmp_path, capsys):
@@ -721,7 +767,7 @@ def test_smoke_fails_steps_whose_source_is_not_a_passage_label(capsys):
         "", "1 example, 0 ok, 1 failed"]
 
 
-@pytest.mark.parametrize("step", ["order-limits.md", "[1]", "3", "2. price-checks.md [1]"])
+@pytest.mark.parametrize("step", ["order-limits.md", "[1]", "3", "2. price-checks.md [1]", "[1] order-limits"])
 def test_smoke_fails_a_step_that_is_only_a_citation_number_or_file_name(capsys, step):
     answer = {"assessment": REASONS, "steps": [{"step": "Hold the order for a limit review", "source": "[1]"},
                                                {"step": step, "source": "[1]"}]}
@@ -745,13 +791,42 @@ def test_smoke_names_the_prompt_fix_when_a_live_answer_puts_json_in_a_text_block
     assert capsys.readouterr().out.splitlines()[0] == f"{WHERE}{error}"
 
 
+@pytest.mark.parametrize("text", ['{"verdict": "reject", "reasons": "limit far from the price", "risk": 90}',
+                                  ' [{"reason": "over the limit"}] '])
+def test_smoke_fails_a_text_block_that_holds_json(capsys, text):
+    assert smoke.main(url="https://x", fetch=answer_fetch({"assessment": text}), env={}) == 1
+    assert capsys.readouterr().out.splitlines()[0] == (
+        f"{WHERE}the assessment text is JSON; change app/prompts/review.md to write plain text in the assessment "
+        f"block, not JSON, and keep the reasons")
+
+
+@pytest.mark.parametrize("text", ["[1] Reject: the limit is 25 percent above the saved price.",
+                                  "{{ desk_verdict }} then the reasons and the desk risk",
+                                  "Hold: the value {is} three times the client's maximum."])
+def test_smoke_passes_explained_text_and_steps_that_share_a_citation(capsys, text):
+    answer = {"assessment": text,
+              "steps": [{"step": "Reject the order and ask the trader to re-enter the limit", "source": "[1]"},
+                        {"step": "Tell the desk head about the fat finger", "source": "[1]"},
+                        {"step": "Escalate", "source": ""}]}
+    sources = [{"n": 1, "source": "price-checks.md", "heading": "Action"}]
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer, sources), env={}) == 0
+    assert "FAIL" not in capsys.readouterr().out
+
+
+def test_smoke_never_prints_the_answer_or_input_values_in_a_quality_failure(capsys):
+    answer = {"assessment": "DE25 6835 2481", "steps": [{"step": "512-48-7392", "source": "[1]"}]}
+    assert smoke.main(url="https://x", fetch=answer_fetch(answer, [{"n": 1, "source": "a.md"}]), env={}) == 1
+    out = capsys.readouterr().out
+    assert "DE25" not in out and "512-48" not in out and out.count("FAIL") == 2
+
+
 @pytest.mark.parametrize("app", ["examples/alert-triage/app", "examples/netconf-guard/app", "app"])
 def test_no_shipped_example_answer_is_flagged_as_too_thin(app, capsys):
     tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(ROOT / app), "LLM_MOCK": "1"})))
     for screen in tc.get("/api/screens").json():
         for i, _ in enumerate(screen["examples"]):
             body = tc.post(f"/api/screens/{screen['name']}/run", json={"example": i}).json()
-            assert smoke.thin_answer(body["answer"], screen["name"]) == [], (app, screen["name"], i)
+            assert smoke.thin_answer(body["answer"], screen["name"], body["sources"]) == [], (app, screen["name"], i)
     assert smoke.main(url="https://app.example", fetch=client_fetch(tc), env={}, app_dir=ROOT / app) == 0
     assert "FAIL" not in capsys.readouterr().out
 

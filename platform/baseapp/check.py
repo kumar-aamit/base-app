@@ -295,7 +295,9 @@ def example_fix(name: str, index: int, screen, error: str) -> str | None:
     """What to change when an example fails to run in make check; None when the error already says."""
     where = f"app/screens/{name}.yaml examples[{index}]"
     if error.startswith("the answer did not fit the screen"):
-        return f"make the mock in {where} match the answer blocks"
+        texts = re.findall(r"(\w+) must be text", error)
+        plain = f"; don't write JSON or fields in {', '.join(texts)}, only plain text" if texts else ""
+        return f"make the mock in {where} match the answer blocks{plain}"
     if error.endswith(" is required"):
         spec = next((s for s in screen.inputs if s.label == error[:-len(" is required")]), None)
         if spec:
@@ -328,6 +330,22 @@ def bad_citations(screen, result: dict) -> list[str]:
             if ref.strip() and (not match or not 1 <= int(match.group(1)) <= found):
                 bad.append(ref)
     return bad
+
+
+def citation_fix(name: str, index: int, bad: list[str], sources: list[dict]) -> str:
+    """How the mock's passages are numbered for this example, the same as live, and a step that cites one."""
+    where = f"app/screens/{name}.yaml examples[{index}]"
+    refs = ", ".join(f'"{ref}"' for ref in dict.fromkeys(bad))
+    if not sources:
+        return (f'mock cites {refs} but the knowledge search finds no passage for this example; set every '
+                f'source in {where} to ""')
+    listed = ", ".join(f"[{s['n']}] {s['source']}" + (f" ({s['heading']})" if s.get("heading") else "")
+                       for s in sources)
+    named = next((s["n"] for s in sources for ref in bad if s["source"] in ref), sources[0]["n"])
+    return (f"mock cites {refs}, but a source must be only [n], one of [1] to [{len(sources)}]; this example's "
+            f"search numbers its passages, in the same order as the live app: {listed}; set each step's source "
+            f'in {where} to the [n] of its passage (steps from one passage share its [n]) or "", like '
+            f'steps: [{{step: "One action from that passage", source: "[{named}]"}}]')
 
 
 def default_platform_dir() -> Path | None:
@@ -480,13 +498,7 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
                 fail(f'{name}: example "{ex.label}" did not render; HTTP {html.status_code}{why}; '
                      f'fix app/screens/{name}.yaml examples[{i}]')
             elif bad := bad_citations(screen, r.json()):
-                found = len(r.json()["sources"])
-                where = f"the mock in app/screens/{name}.yaml examples[{i}]"
-                cite = (f"cite one of [1] to [{found}] in {where}, or leave source empty" if found > 1
-                        else f"cite [1] in {where}, or leave source empty" if found
-                        else f"leave source empty in {where}")
-                fail(f'{name}: example "{ex.label}": mock cites {", ".join(bad)} but the knowledge search '
-                     f'found {found} passage(s); {cite}')
+                fail(f'{name}: example "{ex.label}": {citation_fix(name, i, bad, r.json()["sources"])}')
             else:
                 ok(f'{name}: example "{ex.label}" runs and renders')
     return finish(failures, skipped)

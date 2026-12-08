@@ -12,7 +12,8 @@ desk policies, each citing its policy as `[n]`.
   the policy that covers that rule, never fixed numbers per file.
 - Keep the risk and verdict as step 3a left them. The verdict text does not restate the risk value.
 - Change only the screen, prompt and mocks; do not edit `knowledge/` files or `hooks.py`.
-- Mock sources must be passages the search really finds; `make check` says when one is not.
+- A source is only `[n]`, like `[2]`, never a file name; steps from one policy may share its `[n]`.
+  In the mocks n is each example's own search order; `make check` lists it when a source is wrong.
 
 Done when every example keeps its risk and verdict and `make smoke` shows at most three steps for
 each example, each an action whose source is the policy that covers that rule (wording may vary).

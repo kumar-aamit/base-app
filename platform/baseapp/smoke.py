@@ -1,4 +1,5 @@
 """`make smoke`: run every example of each screen (SMOKE_FIRST=1: only the first) against the deployed app."""
+import json
 import os
 import re
 import sys
@@ -75,24 +76,47 @@ def steps(n: int, verb: str) -> str:
     return f"1 step {verb}s" if n == 1 else f"{n} steps {verb}"
 
 
-def thin_answer(answer, screen: str) -> list[str]:
-    """What to fix in an answer that cannot explain itself: a text block of a few words, or steps that are
-    only a number, a citation or a file name, or cite something other than a [n] label."""
+def is_json(text: str) -> bool:
+    text = text.strip()
+    if not text.startswith(("{", "[")):
+        return False
+    try:
+        return isinstance(json.loads(text), (dict, list))
+    except ValueError:
+        return False
+
+
+def instruction(step, stems: set[str]) -> str:
+    """A step without its citations, file names and the names of the files the reply cites."""
+    text = FILENAME.sub(" ", CITATION.sub(" ", str(step or "")))
+    for stem in stems:
+        text = re.sub(rf"\b{re.escape(stem)}\b", " ", text, flags=re.I)
+    return text
+
+
+def thin_answer(answer, screen: str, sources=None) -> list[str]:
+    """What to fix in an answer that cannot explain itself: a text block that is JSON or a few words, or steps
+    that are only a number, a citation or a file name, or cite something other than a [n] label."""
     if not isinstance(answer, dict):
         return []
     prompt = f"app/prompts/{screen}.md"
     problems = []
     for key, value in answer.items():
-        if isinstance(value, str) and (words := len(value.split())) < MIN_WORDS:
+        if not isinstance(value, str):
+            continue
+        if is_json(value):
+            problems.append(f"the {key} text is JSON; change {prompt} to write plain text in the {key} block, "
+                            f"not JSON, and keep the reasons")
+        elif (words := len(value.split())) < MIN_WORDS:
             size = "is empty" if not words else f"is only {words} word{'' if words == 1 else 's'}"
             problems.append(f"the {key} text {size}, too short to explain anything; change {prompt} so {key} "
                             f"gives the verdict and the reasons for it in plain sentences")
+    stems = {Path(s["source"]).stem for s in sources or [] if isinstance(s, dict) and s.get("source")}
     for key, items in step_blocks(answer):
         if bad := sum(not_a_label(i.get("source")) for i in items):
             problems.append(f"{steps(bad, 'cite')} a source in {key} that is not a [n] label; change {prompt} so "
                             f"each step's source is only the [n] of the passage it comes from, or empty")
-        words = [FILENAME.sub(" ", CITATION.sub(" ", str(i.get("step") or ""))) for i in items]
-        if bad := sum(not re.search(r"[A-Za-z]{2}", w) for w in words):
+        if bad := sum(not re.search(r"[A-Za-z]{2}", instruction(i.get("step"), stems)) for i in items):
             problems.append(f"{steps(bad, 'say')} nothing in {key} beyond a number, citation or file name; change "
                             f"{prompt} so each step says in words what to do and puts the [n] only in its source")
     return problems
@@ -189,7 +213,7 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
                 failures += 1
                 print(f"FAIL  {where} {repeated_line(labels_found, screen['name'])}")
                 continue
-            if problems := thin_answer(body.get("answer"), screen["name"]):
+            if problems := thin_answer(body.get("answer"), screen["name"], body.get("sources")):
                 failures += 1
                 for problem in problems:
                     print(f"FAIL  {where} {problem}")
