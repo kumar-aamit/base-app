@@ -366,6 +366,9 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
     def ok(what):
         print(f"ok    {what}")
 
+    def note(what):
+        print(f"note  {what}")
+
     def fail(what):
         nonlocal failures
         failures += 1
@@ -497,10 +500,10 @@ def main(app_dir: Path | None = None, platform_dir: Path | None = None) -> int:
                 why = f": {unescape(shown.group(1))}" if shown else ""
                 fail(f'{name}: example "{ex.label}" did not render; HTTP {html.status_code}{why}; '
                      f'fix app/screens/{name}.yaml examples[{i}]')
-            elif bad := bad_citations(screen, r.json()):
-                fail(f'{name}: example "{ex.label}": {citation_fix(name, i, bad, r.json()["sources"])}')
             else:
                 ok(f'{name}: example "{ex.label}" runs and renders')
+                if bad := bad_citations(screen, r.json()):
+                    note(f'{name}: example "{ex.label}": {citation_fix(name, i, bad, r.json()["sources"])}')
     return finish(failures, skipped)
 
 

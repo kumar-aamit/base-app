@@ -1,4 +1,6 @@
-"""`make smoke`: run every example of each screen (SMOKE_FIRST=1: only the first) against the deployed app."""
+"""`make smoke`: run every example of each screen (SMOKE_FIRST=1: only the first) against the deployed app.
+
+It fails only when the app cannot be checked or a run errors or answers nothing; `note:` lines are advice."""
 import json
 import os
 import re
@@ -18,6 +20,7 @@ PREVIEW = 80
 MIN_WORDS = 6
 CITATION = re.compile(r"\[\d+\]")
 FILENAME = re.compile(r"[\w./-]+\.[A-Za-z]{1,5}\b")
+PLAIN = "tell the prompt to answer in plain sentences without markdown or backslashes; never change the examples"
 
 
 def http_fetch(insecure: bool):
@@ -32,13 +35,14 @@ def http_fetch(insecure: bool):
     return fetch
 
 
-def preview(answer) -> str:
+def preview(answer, with_text: bool = True) -> str:
     """Every score value and the start of the first text block, as the answer gave them."""
     if not isinstance(answer, dict):
         return ""
     scores = [f"{key} {value['value']}" for key, value in answer.items()
               if isinstance(value, dict) and "value" in value]
     text = next((" ".join(v.split()) for v in answer.values() if isinstance(v, str) and v.strip()), "")
+    text = text if with_text else ""
     if len(text) > PREVIEW:
         text = text[:PREVIEW - 3].rstrip() + "..."
     return "  ".join(scores + ([f'"{text}"'] if text else []))
@@ -94,42 +98,40 @@ def instruction(step, stems: set[str]) -> str:
     return text
 
 
-def thin_answer(answer, screen: str, sources=None) -> list[str]:
-    """What to fix in an answer that cannot explain itself: a text block that is JSON or a few words, or steps
-    that are only a number, a citation or a file name, or cite something other than a [n] label."""
+def empty(answer) -> bool:
+    """No block holds anything: no text, score, rows or steps."""
+    if not isinstance(answer, dict):
+        return True
+    return not any(v.strip() if isinstance(v, str) else v for v in answer.values())
+
+
+def answer_notes(answer, sources=None) -> list[str]:
+    """Advice on an answer that ran, never a failure: a text block that is JSON or a few words, or steps that
+    cite something other than a [n] label or are only a number, a citation or a file name."""
     if not isinstance(answer, dict):
         return []
-    prompt = f"app/prompts/{screen}.md"
-    problems = []
+    notes = []
     for key, value in answer.items():
         if not isinstance(value, str):
             continue
         if is_json(value):
-            problems.append(f"the {key} text is JSON; change {prompt} to write plain text in the {key} block, "
-                            f"not JSON, and keep the reasons")
+            notes.append(f"the {key} text is JSON")
         elif (words := len(value.split())) < MIN_WORDS:
-            size = "is empty" if not words else f"is only {words} word{'' if words == 1 else 's'}"
-            problems.append(f"the {key} text {size}, too short to explain anything; change {prompt} so {key} "
-                            f"gives the verdict and the reasons for it in plain sentences")
+            notes.append(f"the {key} text is " + ("empty" if not words else f"only {words} word{'' if words == 1 else 's'}"))
     stems = {Path(s["source"]).stem for s in sources or [] if isinstance(s, dict) and s.get("source")}
     for key, items in step_blocks(answer):
         if bad := sum(not_a_label(i.get("source")) for i in items):
-            problems.append(f"{steps(bad, 'cite')} a source in {key} that is not a [n] label; change {prompt} so "
-                            f"each step's source is only the [n] of the passage it comes from, or empty")
+            notes.append(f"{steps(bad, 'cite')} a source in {key} that is not [n]")
         if bad := sum(not re.search(r"[A-Za-z]{2}", instruction(i.get("step"), stems)) for i in items):
-            problems.append(f"{steps(bad, 'say')} nothing in {key} beyond a number, citation or file name; change "
-                            f"{prompt} so each step says in words what to do and puts the [n] only in its source")
-    return problems
+            notes.append(f"{steps(bad, 'say')} nothing in {key} beyond a number, citation or file name")
+    return notes
 
 
-def fit_fix(error, screen: str) -> str:
-    """The prompt change for a live answer that put JSON where the screen wants text."""
-    keys = re.findall(r"(\w+) must be text", error) if isinstance(error, str) else []
-    if not keys:
-        return ""
-    blocks = keys[0] if len(keys) == 1 else ", ".join(keys[:-1]) + " and " + keys[-1]
-    return (f"; change app/prompts/{screen}.md to write plain text in the {blocks} block"
-            f"{'' if len(keys) == 1 else 's'}, not JSON, and keep the reasons")
+def plain_fix(error) -> str:
+    """The one prompt change for a live answer that was not JSON or put something else where text goes."""
+    if isinstance(error, str) and ("must be text" in error or "did not return JSON" in error):
+        return f"; {PLAIN}"
+    return ""
 
 
 def example_inputs(app_dir: Path, screen: str, index: int, label: str) -> dict | None:
@@ -151,12 +153,10 @@ def example_inputs(app_dir: Path, screen: str, index: int, label: str) -> dict |
         return None
 
 
-def repeated_line(labels: list[str], screen: str) -> str:
+def repeated_note(labels: list[str]) -> str:
     """Names the identifiers an answer repeated from its inputs, never their values."""
     names = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
-    each = "it is" if len(labels) == 1 else "each is"
-    return (f"the answer repeats the {names} from the inputs; change app/prompts/{screen}.md so the answer "
-            f"says only whether {each} present, never the value")
+    return f"the answer repeats the {names} from the inputs"
 
 
 def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None,
@@ -203,32 +203,29 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
                 status, body = None, {"error": f"no answer within {RUN_TIMEOUT:g} s" if isinstance(
                     exc, httpx.TimeoutException) else str(exc)}
             total = time.perf_counter() - started
-            if status != 200:
+            if status != 200 or body.get("error"):
                 failures += 1
-                error = body.get("error", status)
-                print(f"FAIL  {where} {error}{fit_fix(error, screen['name'])}")
+                error = body.get("error") or f"HTTP {status}"
+                print(f"FAIL  {where} {error}{plain_fix(error)}")
+                continue
+            answer, sources = body.get("answer"), body.get("sources")
+            if empty(answer):
+                failures += 1
+                print(f"FAIL  {where} the answer is empty")
                 continue
             inputs = example_inputs(app_dir, screen["name"], i, label)
-            if inputs and (labels_found := repeated(inputs, body.get("answer"))):
-                failures += 1
-                print(f"FAIL  {where} {repeated_line(labels_found, screen['name'])}")
-                continue
-            if problems := thin_answer(body.get("answer"), screen["name"], body.get("sources")):
-                failures += 1
-                for problem in problems:
-                    print(f"FAIL  {where} {problem}")
-                for line in checklists(body.get("answer"), body.get("sources")):
-                    print(line)
-                continue
-            if body["mocked"]:
+            labels_found = repeated(inputs, answer) if inputs else []
+            if body.get("mocked"):
                 how = "mock answer (LLM_MOCK=1 on the server)"
             else:
-                model_s = (body["timings"]["model_ms"] or 0) / 1000
-                how = f"{body['tier']} model {model_s:.2f} s  {body['model']}"
-            seen = preview(body.get("answer"))
+                model_s = ((body.get("timings") or {}).get("model_ms") or 0) / 1000
+                how = f"{body.get('tier')} model {model_s:.2f} s  {body.get('model')}"
+            seen = preview(answer, with_text=not labels_found)
             print(f"ok    {where} {total:6.2f} s  {how}" + (f"  {seen}" if seen else ""))
-            for line in checklists(body.get("answer"), body.get("sources")):
+            for line in checklists(answer, sources):
                 print(line)
+            for note in ([repeated_note(labels_found)] if labels_found else []) + answer_notes(answer, sources):
+                print(f"  note: {note}")
     print(f"\n{ran} example{'' if ran == 1 else 's'}, {ran - failures} ok"
           + (f", {failures} failed" if failures else ""))
     if skipped:

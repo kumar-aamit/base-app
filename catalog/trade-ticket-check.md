@@ -27,8 +27,8 @@ Each step file is a short goal brief; work out the details from
 
 ## Made-up data
 Every person and identifier is made up. The sample clients, restricted list and three example
-tickets ship in `catalog/trade-ticket-check/data/`, so the build copies them instead of inventing
-them. The tickets use the made-up IBAN
+tickets ship in `catalog/trade-ticket-check/data/`, and the screen in `review.yaml` holds the
+tickets as its examples, so the build copies them instead of inventing them. The tickets use the made-up IBAN
 `DE25 6835 2481 0731 9462 05`, made-up US Social Security numbers such as `512-48-7392`, and
 ticket IDs like `TKT-<team>-0412`, where `<team>` is the two-digit team number. The identifiers
 look real on purpose: AI Defense ignores well-known sample values, such as the textbook example
@@ -59,9 +59,10 @@ picks the client and gets release, hold or reject. Use the sample clients and ti
 catalog. Follow catalog/trade-ticket-check/step-1-build.md.
 ```
 
-Expected: the harness copies the sample clients and the three tickets from
-`catalog/trade-ticket-check/data/` as they are, and the screen has three example chips: the fat
-finger (`TKT-<team>-0401`), the over-limit order (`0402`) and the normal order (`0403`). Each
+Expected: the harness copies the ready-made screen, `catalog/trade-ticket-check/review.yaml`, and
+the sample clients as they are, and the screen has three example chips holding the three tickets
+word for word: the fat finger (`TKT-<team>-0401`), the over-limit order (`0402`) and the normal
+order (`0403`). Each
 answer starts with release, hold or reject and quotes the ticket, never the date of birth,
 national ID or IBAN. The verdicts can still be wrong here: the app has no prices yet.
 

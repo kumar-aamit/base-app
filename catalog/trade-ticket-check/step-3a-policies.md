@@ -16,8 +16,7 @@ searches the desk's written policies.
   and ends `Source: CCXT documentation via DeepWiki`. If DeepWiki is missing or the call fails or is
   blocked for any reason (AI Defense or a bad argument), never call it again: say so in one line and
   write it from this brief, ending `Source: desk brief`.
-- Wire the policies in as `examples/alert-triage/app/screens/triage.yaml` does.
-- Put a risk score block first, higher is worse, showing `{{ desk_risk }}` from the copied hook.
+- In `app/screens/review.yaml` uncomment only the `knowledge:` and `risk` lines; fill risk with `{{ desk_risk }}`.
 
 Done when the fat finger scores 80 or more (reject), the over-limit order 30 to 79 (hold) and the
 normal order under 30 (release), and your reply says what DeepWiki answered.
@@ -26,5 +25,5 @@ This is the last step; build only this step and start no other.
 Every path here is under `app/`; never change files outside `app/` (`make check` fails if you do).
 Build nothing beyond this brief. End with `make check` passing, a push, `make wait` and `make smoke`,
 and give the version and app URL as `make wait` printed them. `make smoke` runs every example; report
-only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt or
-screen, never the copied hook. Never report success while a check fails.
+only what its output shows. If a live run fails, the mocks cannot fix it, so change the prompt,
+never the screen or the copied hook. Never report success while a check fails.
