@@ -1,6 +1,6 @@
 """Load an app folder and run one screen: inputs → hooks → knowledge → prompt → model → answer."""
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
@@ -11,6 +11,7 @@ from .appspec import AppSpec, load_app_spec
 from .blocks import answer_problems, json_schema, placeholder_answer
 from .config import Settings
 from .hookrunner import Ctx, HookError, load_hooks, run_prepare
+from .identifiers import repeated
 from .knowledge import KnowledgeIndex, Passage
 from .llm import ModelError, complete_json
 from .screens import ScreenError, ScreenSpec, load_screen
@@ -41,6 +42,7 @@ class RunResult:
     total_ms: int
     mocked: bool
     tokens: int | None = None
+    repeated: list[str] = field(default_factory=list)
 
 
 def prompt_env(app_dir: Path) -> jinja2.Environment:
@@ -129,6 +131,7 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
             raise RunError(f"{spec.label} is required")
 
     variables = _prompt_vars(screen, values)
+    given = dict(variables)
     ctx = Ctx(app_dir=Path(rt.settings.app_dir), inputs=dict(variables), screen=screen.name,
               site=rt.spec.site or rt.settings.site_name)
     try:
@@ -167,4 +170,5 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
         answer=answer, sources=sources, prompt=prompt, tier=screen.model,
         model_name=endpoint.model, model_ms=model_ms,
         total_ms=round((time.perf_counter() - start) * 1000), mocked=rt.settings.mock, tokens=tokens,
+        repeated=repeated(given, answer),
     )

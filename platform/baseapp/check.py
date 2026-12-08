@@ -302,8 +302,11 @@ def example_fix(name: str, index: int, screen, error: str) -> str | None:
             return f"add {spec.name}: to the inputs of {where}, or give that input optional: true"
     if error.startswith("example file "):
         return f"add that file under app/data/, or change the path in {where}"
-    if "already an input name" in error:
-        return "rename that key in what prepare(ctx) returns"
+    if clash := re.search(r"prepare\(ctx\) returned (\w+).*, which is already an input name", error):
+        key = clash.group(1)
+        return (f"keep the inputs and examples in app/screens/{name}.yaml as they are and rename only {key} in "
+                f"what prepare(ctx) returns, for example to hook_{key}, with {{{{ hook_{key} }}}} in "
+                f"app/prompts/{name}.md; a value prepare(ctx) returns needs no input or example value")
     if "must return a dict" in error:
         return "return a dict like {'name': value} from prepare(ctx)"
     if error.startswith("app/hooks.py"):

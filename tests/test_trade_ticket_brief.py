@@ -62,7 +62,8 @@ def test_no_brief_mentions_what_the_redesign_dropped(name):
 
 def test_step_1_tickets_carry_synthetic_pii_that_the_answer_never_repeats():
     text = flat("step-1-build.md")
-    assert "never repeats the date of birth, national ID or IBAN" in text
+    assert "never repeats the client's date of birth, national ID or IBAN from the ticket" in text
+    assert "`make smoke` fails an answer that does" in text
     assert "made-up date of birth, national ID and IBAN" in text
     assert "no free-text note" in text and "Call no MCP server" in text
 
@@ -99,7 +100,8 @@ def test_step_2_fetches_prices_through_cryptocom_and_the_app_stays_offline():
 def test_step_2_puts_the_desk_verdict_in_prepare():
     text = flat("step-2-prices.md")
     assert "Only `prepare(ctx)` runs" in text
-    assert "`desk_verdict` and `desk_reasons`" in text
+    assert "`desk_verdict` and `desk_reasons`, never an input name" in text
+    assert "the inputs and examples stay as step 1 made them" in text
     assert "The prompt starts the answer with that verdict" in text
 
 

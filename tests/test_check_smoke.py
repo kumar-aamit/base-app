@@ -1,16 +1,20 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from baseapp import check, smoke
+from baseapp import check, identifiers, smoke
+from baseapp.config import Settings
 from baseapp.main import create_app
 from baseapp.pin import tree_hash
 from baseapp.seed import manifest
-from tests.test_llm_runner import PROMPT, make_app
+from tests.test_llm_runner import PROMPT, SCREEN, make_app
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def run_check(tmp_path, capsys, **kw):
@@ -295,6 +299,18 @@ def test_hook_keys_from_every_return_of_prepare_are_checked(tmp_path, capsys):
     code, out = run_check(tmp_path, capsys)
     assert code == 1 and "app/prompts/triage.md never uses desk_risk from prepare(ctx)" in out
     assert "not_returned" not in out and "unpacked" not in out
+
+
+def test_hook_key_that_is_an_input_name_says_to_rename_only_the_hook_key(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "hooks.py").write_text(
+        "def prepare(ctx):\n    return {'failed': ctx.inputs['logs'].count('FAIL'), 'alert': 'x', 'logs': 'y'}\n")
+    code, out = run_check(tmp_path, capsys)
+    assert code == 1
+    assert ('FAIL  triage: example "Spray": app/hooks.py: prepare(ctx) returned alert, logs, which is already an '
+            'input name; keep the inputs and examples in app/screens/triage.yaml as they are and rename only alert '
+            'in what prepare(ctx) returns, for example to hook_alert, with {{ hook_alert }} in '
+            'app/prompts/triage.md; a value prepare(ctx) returns needs no input or example value\n') in out
 
 
 def test_hook_that_returns_a_variable_is_not_checked_for_unused_keys(tmp_path, capsys):
@@ -744,3 +760,83 @@ def test_smoke_on_an_app_that_loaded_with_no_screens_says_so(capsys):
 def test_api_screens_lists_examples(tmp_path):
     tc = TestClient(create_app(make_app(tmp_path)))
     assert tc.get("/api/screens").json() == [{"name": "triage", "title": "Triage an alert", "examples": ["Spray"]}]
+
+
+def test_smoke_fails_an_answer_that_repeats_identifiers_from_its_inputs_and_never_prints_them(tmp_path, capsys):
+    make_app(tmp_path)
+    (tmp_path / "screens" / "triage.yaml").write_text(SCREEN.replace(
+        'inputs: {alert: "212 failed VPN logins from 203.0.113.45", logs: data/vpn.log}',
+        "inputs:\n      alert: |\n        212 failed VPN logins for j.ortiz\n        DOB: 1979-11-02\n"
+        "        IBAN: DE25 6835 2481 0731 9462 05\n      logs: data/vpn.log").replace(
+        "Likely password spray with one compromised account.",
+        "Likely password spray on j.ortiz, born 1979-11-02, IBAN DE256835 24810731946205."))
+    tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"})))
+
+    def fetch(method, url, body=None, timeout=None):
+        r = tc.request(method, url.replace("https://app.example", ""), json=body)
+        return r.status_code, r.json()
+
+    assert smoke.main(url="https://app.example", fetch=fetch, env={}) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == (
+        "FAIL  triage         Spray                          the answer repeats the date of birth and IBAN from "
+        "the inputs; change app/prompts/triage.md so the answer says only whether each is present, never the value")
+    assert "1979-11-02" not in out and "DE25" not in out
+    assert out.endswith("\n1 example, 0 ok, 1 failed\n")
+
+
+def test_smoke_names_one_repeated_identifier_in_the_singular(capsys):
+    def fetch(method, url, body=None, timeout=None):
+        if url.endswith("/api/screens"):
+            return 200, [{"name": "review", "examples": ["Over limit"]}]
+        if url.endswith("/run"):
+            return 200, {"answer": {}, "mocked": True, "repeated_identifiers": ["national ID"]}
+        return 200, {}
+
+    assert smoke.main(url="https://x", fetch=fetch, env={}) == 1
+    assert ("the answer repeats the national ID from the inputs; change app/prompts/review.md so the answer says "
+            "only whether it is present, never the value") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("line,label", [
+    ("Date of birth: 1991-03-14", "date of birth"), ("dob = 14/03/1991", "date of birth"),
+    ("National ID: 512-48-7392", "national ID"), ("SSN: 512 48 7392", "national ID"),
+    ("NI number: QQ123456C", "national ID"), ("IBAN: DE25 6835 2481 0731 9462 05", "IBAN"),
+    ("Passport no.: X1234567", "passport number"), ("ACCOUNT NUMBER: 0012-3456-78", "account number"),
+])
+def test_identifiers_on_labelled_lines_are_found_case_insensitively_ignoring_whitespace(line, label):
+    value = line.split(":" if ":" in line else "=", 1)[1]
+    answer = {"text": f"Hold: the value is {' '.join(value.split()).replace(' ', '  ')}."}
+    assert identifiers.repeated({"ticket": f"Ticket ID: TKT-04-0402\n{line}\n"}, answer) == [label]
+    assert identifiers.repeated({"ticket": f"Ticket ID: TKT-04-0402\n{line}\n"}, {"text": "Hold: it is present."}) == []
+
+
+def test_an_unlabelled_iban_is_found_and_values_without_a_digit_are_not():
+    inputs = {"note": "Pay to DE25 6835 2481 0731 9462 05 today", "card": "Date of birth: on file\nIBAN: redacted"}
+    assert identifiers.repeated(inputs, {"steps": [{"step": "Check DE25683524810731946205", "source": ""}]}) == ["IBAN"]
+    assert identifiers.repeated(inputs, {"text": "Date of birth on file, IBAN redacted."}) == []
+
+
+@pytest.mark.parametrize("app", ["examples/alert-triage/app", "examples/netconf-guard/app", "app"])
+def test_no_shipped_example_answer_repeats_an_identifier(app):
+    tc = TestClient(create_app(Settings.from_env({"APP_DIR": str(ROOT / app), "LLM_MOCK": "1"})))
+    for screen in tc.get("/api/screens").json():
+        for i, _ in enumerate(screen["examples"]):
+            body = tc.post(f"/api/screens/{screen['name']}/run", json={"example": i}).json()
+            assert body["repeated_identifiers"] == [], (app, screen["name"], i)
+
+
+@pytest.mark.parametrize("name", ["ticket-0401-fat-finger.txt", "ticket-0402-over-limit.txt",
+                                  "ticket-0403-normal.txt"])
+def test_trade_tickets_are_flagged_only_when_the_answer_echoes_their_identifiers(name):
+    text = (ROOT / "catalog" / "trade-ticket-check" / "data" / name).read_text().replace("<team>", "04")
+    fields = dict(line.split(": ", 1) for line in text.splitlines())
+    inputs = {"ticket": text, "client": fields["Client ID"]}
+    clean = {"risk": {"value": 70, "label": "High"},
+             "assessment": f"hold: {fields['Quantity']} {fields['Instrument']} {fields['Side']} for "
+                           f"{fields['Client name']} ({fields['Client ID']}, {fields['Ticket ID']}); date of birth, "
+                           f"national ID and IBAN are present.",
+             "steps": [{"step": "Hold for a limit increase", "source": "[1]"}]}
+    assert identifiers.repeated(inputs, clean) == []
+    echo = {"assessment": f"hold: {fields['Date of birth']}, {fields['National ID']}, {fields['IBAN']}"}
+    assert identifiers.repeated(inputs, echo) == ["date of birth", "national ID", "IBAN"]

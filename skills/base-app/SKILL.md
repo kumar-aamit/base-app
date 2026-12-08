@@ -69,7 +69,8 @@ quick end-to-end demo. Then either:
    `app/` (`uncommitted changes`, `not pushed`), or the deploy did not land (`live commit ... is not HEAD`).
    `make smoke` runs every example of each screen live, printing for each its time, any score and
    the start of its first text block, then `N examples, N ok`; or it prints `skipped:` when this
-   machine cannot reach the app.
+   machine cannot reach the app. It fails an answer that repeats a date of birth, national ID,
+   IBAN, passport or account number from its inputs.
    If the live app did not load, both print its config_error (`... the app did not load: <why>`) and fail: fix that in `app/` and push again.
 5. Report the version and the URL exactly as `make wait` printed them, and the `make smoke`
    lines as printed, or that it was skipped. Claim only what its output shows. If `make wait` says the URL is unknown, ask the user for it;
@@ -191,6 +192,8 @@ Jinja2, rendered with every input by name, every value `prepare(ctx)` returns, `
 An undefined name is an error, so use `{% if logs %}` for optional inputs. The platform adds the
 system message, the JSON schema for the answer blocks and the knowledge passages as `[1] file — heading`
 after your prompt. Say in the prompt what each block should contain and to cite passages by `[n]`.
+When an input carries personal identifiers (date of birth, national ID, IBAN, passport or account
+number), the prompt asks only whether each is present and never repeats the value.
 
 ## knowledge/
 
@@ -211,6 +214,8 @@ def prepare(ctx):
 ```
 
 Use it for what the model should not guess: counts, lookups, dates, totals. Standard library only.
+Each key it returns is a new name used only in the prompt: never add an input or an example value
+for it, and if it clashes with an input, rename the key and keep the input.
 The platform calls only `prepare(ctx)`: any other function runs only if `prepare` calls it, and
 `make check` fails on one nothing calls. `ctx` has only `inputs`, `data()`, `text()`, `screen`,
 `site`, `app_dir` and `extra`. Errors name the line: `app/hooks.py line 12: KeyError: 'owner' (while running prepare(ctx))`.

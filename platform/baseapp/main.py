@@ -257,6 +257,7 @@ def create_app(settings: Settings) -> FastAPI:
             "sources": [{"n": i, "source": p.source, "heading": p.heading} for i, p in enumerate(result.sources, 1)],
             "timings": {"total_ms": result.total_ms, "model_ms": result.model_ms},
             "model": result.model_name, "tier": result.tier, "mocked": result.mocked, "tokens": result.tokens,
+            "repeated_identifiers": result.repeated,
         }
 
     return app
