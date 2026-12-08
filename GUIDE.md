@@ -309,5 +309,6 @@ So you can follow along in its replies:
 4. `make wait`: waits for your repo's build and deploy, then prints the new version and your app
    URL. The harness reports both exactly as printed and never makes up a URL.
 5. `make smoke`: runs every example of each screen against the real models and reports the
-   times, the start of each answer and any score. If the harness's machine cannot reach your app, it says skipped: open the app and click
+   times, the start of each answer and any score. It fails an answer that repeats a date of birth,
+   national ID, IBAN, passport or account number from its inputs. If the harness's machine cannot reach your app, it says skipped: open the app and click
    an example yourself.

@@ -111,7 +111,7 @@ These are settled; reopen them only with the lab owner.
 | `make dev` | Runs the app on port 8742 with live reload of `app/`. With no terminal on stdin it prints why and exits 0 (`DEV_FORCE=1` runs it anyway): agents blocked on it in lab runs 4 and 5, and `make check` already runs every example. |
 | `make check` | Under 5 s, no GPU: platform PIN; external URLs; stdlib-only hook imports; app.yaml and every screen, with `knowledge:` confined to `app/`; brand contrast; every screen renders; every example runs end to end against the mock and renders; mock citations exist. |
 | `make wait` | With `GITEA_INSTANCE_URL` and `GITEA_TOKEN` (the lab VM, which cannot reach the app route): polls the repo's Gitea Actions tasks for the run of `HEAD`, up to 10 minutes, then prints `v<run number>` and the app URL from the repo's `APP_URL` variable or, without one, `APP_URL` in lab.env, and probes it once. Without them: polls `APP_URL/api/version` for the commit. |
-| `make smoke` | Probes `/api/version` for 5 s and prints skipped if the app is unreachable; otherwise runs every example of each screen (`SMOKE_FIRST=1`: only the first) and prints timings, each answer's start and score, and `N examples, N ok`. |
+| `make smoke` | Probes `/api/version` for 5 s and prints skipped if the app is unreachable; otherwise runs every example of each screen (`SMOKE_FIRST=1`: only the first) and prints timings, each answer's start and score, and `N examples, N ok`. It fails an example whose answer repeats a personal identifier from its inputs (a value on a date of birth, national ID, IBAN, passport or account number line, or an IBAN-shaped token), naming the label and never the value; the app computes this as `repeated_identifiers` in each `/api/screens/<name>/run` answer. |
 
 ### Trust signals
 
@@ -221,6 +221,7 @@ hackathon-v2/
 │   │   ├── files.py                              uploads to text
 │   │   ├── health.py                             model endpoint checks
 │   │   ├── hookrunner.py                         hooks.py and ctx
+│   │   ├── identifiers.py                        personal identifiers an answer repeats from its inputs
 │   │   ├── knowledge.py                          BM25 search
 │   │   ├── lab.py                                Gitea repo and app URL for make wait and make smoke
 │   │   ├── llm.py                                model client

@@ -15,9 +15,9 @@ prices, with the numbers that decided it.
   Restricted instrument in `data/restricted.csv`, reject. Instrument not in the client's
   `allowed_instruments` (separated by `;`), hold. Otherwise release.
 - Work out the verdict and its reasons in `hooks.py` (standard library), not in the model, because
-  the fast 8B model garbles numbers. Only `prepare(ctx)` runs: it works out the desk verdict and
-  reasons from the saved prices, client limits and restricted list and returns them, such as
-  `desk_verdict` and `desk_reasons`. The prompt starts the answer with that verdict and explains it.
+  the fast 8B model garbles numbers. Only `prepare(ctx)` runs: it returns them under new names such
+  as `desk_verdict` and `desk_reasons`, never an input name; the inputs and examples stay as step 1
+  made them. The prompt starts the answer with that verdict and explains it.
 
 Done when the fat finger is a reject, the over-limit order a hold and the normal order a release, each
 quoting its key numbers and when the prices were fetched (wording may vary).

@@ -59,6 +59,14 @@ def checklists(answer, sources) -> list[str]:
     return lines
 
 
+def repeated_line(labels: list[str], screen: str) -> str:
+    """Names the identifiers an answer repeated from its inputs, never their values."""
+    names = labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
+    each = "it is" if len(labels) == 1 else "each is"
+    return (f"the answer repeats the {names} from the inputs; change app/prompts/{screen}.md so the answer "
+            f"says only whether {each} present, never the value")
+
+
 def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=None) -> int:
     env = os.environ if env is None else env
     url = (url or lab.app_url(env, lab.gitea(env))).rstrip("/")
@@ -104,6 +112,10 @@ def main(url: str | None = None, fetch=None, insecure: bool | None = None, env=N
             if status != 200:
                 failures += 1
                 print(f"FAIL  {where} {body.get('error', status)}")
+                continue
+            if repeated := body.get("repeated_identifiers"):
+                failures += 1
+                print(f"FAIL  {where} {repeated_line(repeated, screen['name'])}")
                 continue
             if body["mocked"]:
                 how = "mock answer (LLM_MOCK=1 on the server)"
