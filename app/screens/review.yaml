@@ -28,7 +28,7 @@ examples:
         enable password cisco123
         line vty 0 4
          access-class MGMT in
-         exec-timeout 10 0
+         exec-timeout 0 0
          transport input telnet
         end
     mock:
@@ -37,6 +37,7 @@ examples:
         - {Line: "transport input telnet", Issue: "Telnet only on VTY lines, so logins cross the network in clear text", Severity: High, Rule: "1.2", Fix: "crypto key generate rsa modulus 2048; ip ssh version 2; transport input ssh"}
         - {Line: "enable password cisco123", Issue: "Enable password stored in clear text, and a well-known default", Severity: High, Rule: "2.1", Fix: "enable secret 9 <new-secret>; no enable password"}
         - {Line: "access-class MGMT in", Issue: "Access list MGMT is not defined, so the VTY lines accept logins from any address", Severity: Medium, Rule: "1.3", Fix: "ip access-list standard MGMT; permit 10.20.0.0 0.0.0.255"}
+        - {Line: "exec-timeout 0 0", Issue: "Idle timeout is off, so an unattended admin session stays open forever", Severity: Medium, Rule: "1.5", Fix: "exec-timeout 10 0"}
       why: >-
         Anyone who can see traffic to this switch can read an admin's login, because Telnet sends
         it in clear text, and the enable password is a common default anyway. Move the VTY lines to

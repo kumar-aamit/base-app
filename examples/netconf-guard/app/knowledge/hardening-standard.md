@@ -9,7 +9,9 @@ Applies to every switch, router and firewall. Each rule has a number that review
 - **1.3 Management from the management network only.** Apply an access-class to VTY lines and restrict
   firewall SSH to the inside management subnet. Never allow management from the internet.
 - **1.4 No plain HTTP management.** `no ip http server`. Use HTTPS only where a GUI is required.
-- **1.5 Idle sessions time out.** `exec-timeout 10 0` on console and VTY lines.
+- **1.5 Idle sessions time out.** Console and VTY lines close an idle session within 10 minutes:
+  `exec-timeout 10 0` or less. `exec-timeout 0 0` turns the timer off and breaks this rule, as does
+  any value over 10 minutes; the fix is `exec-timeout 10 0`.
 
 ## 2 AAA and passwords
 
