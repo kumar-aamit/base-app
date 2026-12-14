@@ -1,0 +1,9 @@
+<div class="notice notice-blocked" role="alert">
+  {{ icon("shield-check") }}
+  <div>
+    <strong>Blocked by AI Defense.</strong>
+    {% if b.stage == "prompt" %}The prompt was stopped before it reached the model.{% else %}The answer was stopped before it reached you.{% endif %}
+    {% if b.verdict.rules %}<span class="blocked-rules">{% for r in b.verdict.rules %}<span class="sev sev-high">{{ r }}</span>{% endfor %}</span>{% endif %}
+    {% if b.verdict.event_id %}<code>Event ID {{ b.verdict.event_id }}</code>{% endif %}
+  </div>
+</div>

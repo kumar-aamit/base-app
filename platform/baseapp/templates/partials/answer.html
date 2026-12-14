@@ -67,9 +67,16 @@
       <span>{{ icon("monitor-smartphone") }} This device</span>
       <span class="route-hop" data-hop="device"></span>
       <span>{{ icon("server") }} App</span>
+      {% if r.inspections %}
+      <span class="route-hop">checked {{ (r.inspect_ms / 1000) | round(2) }} s</span>
+      <span>{{ icon("shield-check") }} AI Defense</span>
+      {% endif %}
       <span class="route-hop">{% if r.model_ms is not none %}model {{ (r.model_ms / 1000) | round(2) }} s{% endif %}</span>
       <span>{{ icon("server") }} {{ r.tier | capitalize }} model{% if r.model_name %} · {{ r.model_name }}{% endif %}</span>
     </span>
+    {% if r.unchecked %}
+    <span class="route-warn">{{ icon("triangle-alert") }} Not checked by AI Defense: {{ r.unchecked }}</span>
+    {% endif %}
     <span class="route-site">All inside {{ site }}{% if r.tokens %} · {{ r.tokens }} tokens{% endif %}{% if not r.mocked %} · <strong class="free">$0</strong>{% endif %}</span>
   </div>
 </div>

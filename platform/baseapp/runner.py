@@ -1,4 +1,5 @@
-"""Load an app folder and run one screen: inputs → hooks → knowledge → prompt → model → answer."""
+"""Load an app folder and run one screen: inputs → hooks → knowledge → prompt → AI Defense → model → answer."""
+import json
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,15 +10,27 @@ import jinja2
 
 from .appspec import AppSpec, load_app_spec
 from .blocks import answer_problems, json_schema, placeholder_answer
-from .config import Settings
+from .config import AIDefense, Settings
 from .hookrunner import Ctx, HookError, load_hooks, run_prepare
 from .knowledge import KnowledgeIndex, Passage
 from .llm import ModelError, complete_json
 from .screens import ScreenError, ScreenSpec, load_screen
+from .services import ServiceError, Verdict, inspect
 
 
 class RunError(Exception):
     pass
+
+
+class Blocked(RunError):
+    """AI Defense stopped the prompt (stage "prompt") or the answer (stage "answer")."""
+
+    def __init__(self, stage: str, verdict: Verdict, inspections: int):
+        self.stage, self.verdict, self.inspections = stage, verdict, inspections
+        where = "the prompt before it reached the model" if stage == "prompt" else "the answer before it reached you"
+        rules = f" Rules: {', '.join(verdict.rules)}." if verdict.rules else ""
+        event = f" Event ID {verdict.event_id}." if verdict.event_id else ""
+        super().__init__(f"AI Defense blocked {where}.{rules}{event}")
 
 
 @dataclass
@@ -41,6 +54,10 @@ class RunResult:
     total_ms: int
     mocked: bool
     tokens: int | None = None
+    inspections: int = 0
+    inspect_ms: int | None = None
+    unchecked: str = ""  # why AI Defense did not check this run, when it is set up but was skipped
+    aidefense_failed: bool = False  # an inspection call failed during this run
 
 
 def prompt_env(app_dir: Path) -> jinja2.Environment:
@@ -117,8 +134,20 @@ def _sources_block(screen: ScreenSpec, sources: list[Passage]) -> str:
     return "\n".join(lines)
 
 
+async def _inspect(client: httpx.AsyncClient, aid: AIDefense, messages: list[dict], stage: str,
+                   done: int) -> Verdict:
+    """A verdict, or ServiceError when AI Defense cannot give one. Raises Blocked when it blocks."""
+    verdict = await inspect(client, aid, messages)
+    if not verdict.safe:
+        raise Blocked(stage, verdict, done + 1)
+    return verdict
+
+
 async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], example: int | None,
-                     client: httpx.AsyncClient) -> RunResult:
+                     client: httpx.AsyncClient, aid_client: httpx.AsyncClient | None = None,
+                     skip_aidefense: str = "") -> RunResult:
+    """skip_aidefense is why AI Defense, though set up, is left out of this run, such as a failed health check.
+    An inspection that fails mid-run is skipped the same way, so AI Defense being down never stops a run."""
     start = time.perf_counter()
     values = _example_inputs(rt, screen, example)
     values.update({k: v for k, v in inputs.items() if v not in (None, "")})
@@ -146,19 +175,37 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
     prompt = _render(rt, screen, variables) + (_sources_block(screen, sources) if sources else "")
 
     endpoint = rt.settings.smart if screen.model == "smart" else rt.settings.fast
+    aid = rt.settings.aidefense
+    inspections, inspect_ms, failed = 0, None, False
+    unchecked = skip_aidefense if aid.configured and not rt.settings.mock else ""
+    use_aid = aid.configured and not unchecked
     if rt.settings.mock:
         mock = screen.examples[example].mock if example is not None else None
         answer, model_ms, tokens = (mock or placeholder_answer(screen.answer)), None, None
     else:
+        user = {"role": "user", "content": prompt}
+        if use_aid:
+            try:
+                verdict = await _inspect(aid_client or client, aid, [user], "prompt", 0)
+                inspections, inspect_ms = 1, verdict.ms
+            except ServiceError as exc:
+                unchecked, failed, use_aid = str(exc), True, False
         system = (f"You are {rt.spec.name}, an assistant running on-site at {ctx.site}. "
                   "Reply with one JSON object that matches the schema. Be short and specific.")
-        messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+        messages = [{"role": "system", "content": system}, user]
         try:
             answer, model_ms, tokens = await complete_json(
                 client, endpoint, rt.settings.api_key, messages, json_schema(screen.answer),
                 reasoning=screen.reasoning, tier=screen.model)
         except ModelError as exc:
             raise RunError(str(exc)) from None
+        if use_aid:
+            reply = {"role": "assistant", "content": json.dumps(answer, ensure_ascii=False)}
+            try:
+                verdict = await _inspect(aid_client or client, aid, [user, reply], "answer", inspections)
+                inspections, inspect_ms = 2, inspect_ms + verdict.ms
+            except ServiceError as exc:
+                unchecked, failed = f"answer not checked: {exc}", True
 
     problems = answer_problems(screen.answer, answer)
     if problems:
@@ -167,4 +214,5 @@ async def run_screen(rt: Runtime, screen: ScreenSpec, inputs: dict[str, str], ex
         answer=answer, sources=sources, prompt=prompt, tier=screen.model,
         model_name=endpoint.model, model_ms=model_ms,
         total_ms=round((time.perf_counter() - start) * 1000), mocked=rt.settings.mock, tokens=tokens,
+        inspections=inspections, inspect_ms=inspect_ms, unchecked=unchecked, aidefense_failed=failed,
     )

@@ -30,13 +30,22 @@ def test_version_comes_from_app_version_then_the_openshift_build_number():
     assert app_version({}) == "dev"
 
 
-def test_status_page_has_ten_tiles_with_meanings_and_no_header_badge(tmp_path):
+def test_status_page_has_twelve_tiles_with_meanings_and_no_header_badge(tmp_path):
     page = text(client(tmp_path).get("/status"))
     names = re.findall(r'<span class="tile-name">([^<]+)</span>', page)
-    assert names == ["App", "Fast model", "Smart model", "Knowledge", "Air-gapped", "Private data",
-                     "Token cost", "Data residency", "Under load", "Model version"]
-    assert page.count('role="tooltip"') == 10
+    assert names == ["App", "Knowledge", "Fast model", "Smart model", "Model version", "AI Defense", "App air-gapped",
+                     "Private data", "Data residency", "Splunk", "Token cost", "Under load"]
+    assert page.count('role="tooltip"') == 12
+    labels = re.findall(r'<h2 class="group-label" id="group-\w+">([^<]+)</h2>', page)
+    assert labels == ["App", "Models", "Security", "Observability", "Try it"]
     assert "Air-gap capable" not in page and "status-link" not in page
+
+
+def test_every_tile_is_in_exactly_one_section(tmp_path):
+    from baseapp.status import TILE_GROUPS, Stats, tiles
+    ids = [t.id for t in tiles(Settings.from_env({"APP_DIR": str(tmp_path)}), "lab", Stats(), {})]
+    grouped = [i for _, _, members in TILE_GROUPS for i in members]
+    assert sorted(grouped) == sorted(ids)
 
 
 def test_model_tile_lists_both_models_with_precision(tmp_path):
@@ -57,7 +66,7 @@ def test_footer_shows_app_version_build_and_platform(tmp_path):
     page = text(client(tmp_path, APP_COMMIT="7c20d4b1aa", OPENSHIFT_BUILD_NAME="user-7-3").get("/"))
     footer = page.split('<footer class="app-footer">')[1]
     assert "Mock App <strong>v3</strong>" in footer and "<code>7c20d4b</code>" in footer
-    assert "deployed" in footer and "base-app 0.2.0" in footer
+    assert "deployed" in footer and "base-app 0.3.0" in footer
     assert "OpenShift" not in footer
 
 

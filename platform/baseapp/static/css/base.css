@@ -117,6 +117,10 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 .notice-fail { border-left: 4px solid var(--fail); }
 .notice-fail > .icon { color: var(--fail); margin-top: 3px; }
 .notice code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.route-warn { display: inline-flex; gap: 6px; align-items: center; color: var(--fail); font-weight: 700; }
+.notice-blocked { border-left: 4px solid var(--ok); }
+.notice-blocked > .icon { color: var(--ok); margin-top: 3px; }
+.blocked-rules { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .app-footer {
   display: flex;
@@ -314,7 +318,52 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 
 /* Status page */
 .status-page { display: flex; flex-direction: column; gap: 16px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.tile-groups { display: flex; flex-wrap: wrap; gap: 16px; }
+.status-summary {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ok);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.status-summary strong { font-size: 17px; }
+.status-summary .dot { align-self: center; }
+.summary-fail { border-left-color: var(--fail); }
+.summary-fail strong { color: var(--fail); }
+.summary-skip { border-left-color: var(--muted); }
+.summary-detail { color: var(--muted); }
+.summary-time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.tile-groups > .tile-group { flex: var(--n) 1 calc(var(--n) * 190px); min-width: 0; }
+.tile-group {
+  --group: var(--muted);
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.group-app { --group: #475569; }
+.group-models { --group: #4F46E5; }
+.group-security { --group: #B91C1C; }
+.group-observability { --group: #C2410C; }
+.group-try { --group: #0E7A5F; }
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--group);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.group-label::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--group); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 .tile {
   display: flex;
   flex-direction: column;
@@ -326,6 +375,24 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 }
 .tile-head { display: flex; align-items: center; gap: 10px; }
 .tile-icon { display: grid; color: var(--muted); }
+.tile-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 28px;
+  height: 28px;
+  margin: -4px 0;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--logo);
+  color: #FFFFFF;
+}
+.logo-cisco { --logo: #1BA0D7; }
+.logo-cisco .logo { width: 34px; height: 18px; }
+.logo-nvidia { --logo: #76B900; }
+.logo-nvidia .logo { width: 21px; height: 14px; }
+.logo-splunk { --logo: #000000; }
+.logo-splunk .logo { width: 40px; height: 12px; }
 .tile-name { flex: 1; font-weight: 700; font-size: 15px; }
 .tile-foot { display: flex; flex-direction: column; gap: 4px; }
 .tile-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: 14px; font-weight: 700; white-space: nowrap; }

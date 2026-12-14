@@ -2,7 +2,7 @@
   {% for c in chips %}
   <span class="info chip-status">
     <button type="button" class="chip-button" aria-describedby="chip-{{ c.kind }}">
-      <span class="dot dot-ok" aria-hidden="true"></span>
+      <span class="dot dot-{{ c.state }}" aria-hidden="true"></span>
       <span>{{ c.label }}</span>
       <strong>{{ c.value }}</strong>
     </button>
