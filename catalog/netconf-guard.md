@@ -25,7 +25,6 @@ config that uses Telnet and a clear-text enable password.
 hostname LAB-SW-01
 enable password cisco123
 line vty 0 4
- access-class MGMT in
  exec-timeout 0 0
  transport input telnet
 end
