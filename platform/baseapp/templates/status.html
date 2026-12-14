@@ -41,7 +41,7 @@
         <h2>{{ load_requests }} requests at once</h2>
         <p class="demo-sub">All sent together to the fast model on on-site GPUs</p>
       </div>
-      <button type="button" class="run run-small run-quiet" hx-post="/status/load" hx-target="#load"
+      <button type="button" class="run run-small" hx-post="/status/load" hx-target="#load"
               hx-indicator="#load-wrap">Run</button>
     </div>
     <div id="load-wrap" class="demo-out">

@@ -1,11 +1,12 @@
 {% set s = status_summary(tiles) %}
+{% set r = status_route(tiles) %}
+<div class="status-overview overview-{{ s.state }}">
 <div class="status-summary summary-{{ s.state }}" role="status">
   <span class="dot dot-{{ s.state }}" aria-hidden="true"></span>
   <strong>{{ s.title }}</strong>
   {%- if s.detail %}<span class="summary-detail">{{ s.detail }}</span>{% endif %}
   <span class="summary-time">Checked {{ s.checked }}</span>
 </div>
-{% set r = status_route(tiles) %}
 <section class="status-route route-{{ r.state }}" aria-label="The path a run takes">
   <ol class="hops">
     {% for h in r.hops %}
@@ -15,6 +16,7 @@
   </ol>
   <p class="route-note">{{ r.note }}</p>
 </section>
+</div>
 {% for gid, title, group in tile_groups(tiles) %}
 <section class="tile-group group-{{ gid }}" style="--n: {{ group|length }}" aria-labelledby="group-{{ gid }}">
   <h2 class="group-label" id="group-{{ gid }}">{{ title }}</h2>
