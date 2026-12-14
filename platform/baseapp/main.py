@@ -123,7 +123,7 @@ def create_app(settings: Settings) -> FastAPI:
                                                                     all_nvidia(settings))
 
     def http_client(verify: bool = True) -> httpx.AsyncClient:
-        """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed collector."""
+        """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed AI Defense."""
         attr = "http" if verify else "http_insecure"
         if getattr(app.state, attr, None) is None:
             setattr(app.state, attr, httpx.AsyncClient(verify=verify))
@@ -178,9 +178,10 @@ def create_app(settings: Settings) -> FastAPI:
         return last_health[name][0]
 
     async def all_checks() -> list[CheckResult]:
-        rows = await run_checks(settings, http_client())
         names = [n for n in service_checks if service_on(n)]
-        return rows + list(await asyncio.gather(*(service_health(n) for n in names)))
+        rows, services_ = await asyncio.gather(run_checks(settings, http_client()),
+                                               asyncio.gather(*(service_health(n) for n in names)))
+        return rows + list(services_)
 
     async def model_checks() -> dict[str, CheckResult]:
         return {r.name: r for r in await all_checks()}

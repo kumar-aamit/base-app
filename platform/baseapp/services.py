@@ -58,15 +58,12 @@ async def inspect(client: httpx.AsyncClient, svc: AIDefense, messages: list[dict
     return Verdict(not blocked, rules, str(body.get("event_id") or ""), ms)
 
 
-
-
 @dataclass(frozen=True)
 class Endpoint:
     name: str
     host: str
     onsite: bool
     why: str
-    gets_input: bool  # receives what users type, not only counts
 
 
 Resolver = Callable[[str], Awaitable[list[str]]]
@@ -108,15 +105,15 @@ async def locate(settings: Settings, resolver: Resolver = resolve) -> list[Endpo
     """Every endpoint the app calls, and whether it is on-site. Mock mode calls none."""
     if settings.mock:
         return []
-    wanted = [(name, ep.url, True) for name, ep in (("Fast model", settings.fast), ("Smart model", settings.smart))
+    wanted = [(name, ep.url) for name, ep in (("Fast model", settings.fast), ("Smart model", settings.smart))
               if ep.configured]
     if settings.aidefense.configured:
-        wanted.append(("AI Defense", settings.aidefense.url, True))
+        wanted.append(("AI Defense", settings.aidefense.url))
     seen: dict[str, tuple[bool, str]] = {}
     out = []
-    for name, url, gets_input in wanted:
+    for name, url in wanted:
         host = (urlsplit(url).hostname or "").lower()
         if host not in seen:
             seen[host] = await _where(host, settings.onsite_domains, resolver)
-        out.append(Endpoint(name, host, *seen[host], gets_input))
+        out.append(Endpoint(name, host, *seen[host]))
     return out

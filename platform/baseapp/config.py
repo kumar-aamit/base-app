@@ -61,9 +61,6 @@ class O11y:
 
     realm: str = ""
 
-    def __post_init__(self):
-        object.__setattr__(self, "realm", self.realm.strip())
-
     @property
     def configured(self) -> bool:
         return bool(re.fullmatch(r"[a-z0-9]+", self.realm))

@@ -255,7 +255,8 @@ SERVICES = {"AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k", "SPLUN
 
 def checks(aid_ok=True):
     from baseapp.health import CheckResult
-    ok = {n: CheckResult(n, True, "reachable", 1) for n in ("Fast model", "Smart model", "AI Defense", "Splunk Observability")}
+    ok = {n: CheckResult(n, True, "reachable", 1)
+          for n in ("Fast model", "Smart model", "AI Defense", "Splunk Observability")}
     return ok if aid_ok else {**ok, "AI Defense": CheckResult("AI Defense", False, "HTTP 503", None)}
 
 

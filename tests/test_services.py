@@ -227,7 +227,6 @@ def test_endpoints_are_on_site_by_cluster_name_private_address_allowlist_or_dns(
     assert [(e.name, e.onsite, e.why) for e in found] == [
         ("Fast model", True, "cluster-internal name"), ("Smart model", True, "private address"),
         ("AI Defense", True, "listed in ONSITE_DOMAINS")]
-    assert [e.gets_input for e in found] == [True, True, True]
     mock = Settings.from_env({"LLM_MOCK": "1", "LLM_FAST_URL": "https://8.8.8.8/v1", "LLM_FAST_MODEL": "m"})
     assert asyncio.run(locate(mock, where())) == []
 
@@ -265,8 +264,10 @@ def test_all_on_site_endpoints_keep_the_tiles_green():
     lab = Lab()
     app, c = make(lab, **AID, **O11Y)
     t = tile(text(c.get("/status")), "App air-gapped")
-    assert "dot-ok" in t and "0 external calls · 3 endpoints on-site" in t and "splunkcloud" not in t
+    assert "dot-ok" in t and "0 external calls from runs · 3 endpoints on-site" in t and "splunkcloud" not in t
     assert "MCP servers, go out through AI Defense" in t
+    assert "The one call that leaves the site is the Splunk Observability health check" in t
+    assert "leaves the site" not in tile(text(make(Lab(), **AID)[1].get("/status")), "App air-gapped")
 
 
 def summary_line(page: str) -> str:
@@ -393,7 +394,7 @@ def test_a_switched_off_service_that_is_down_does_not_turn_the_header_dot_amber(
 
 def test_o11y_reads_only_a_bare_realm():
     assert Settings.from_env(O11Y).o11y.health_url == f"https://{O11Y_HOST}/healthz"
-    for bad in ("", "US1", "us1 x", "us1.evil.example/x"):
+    for bad in ("", "US1", "us1 ", "us1 x", "us1.evil.example/x"):
         assert not Settings.from_env({"SPLUNK_REALM": bad}).o11y.configured
 
 
@@ -407,8 +408,10 @@ def test_o11y_tile_says_reachable_with_the_realm_and_time():
 
 def test_o11y_unreachable_is_amber_and_turns_the_header_dot_amber():
     app, c = make(Lab(o11y_health=503), **O11Y)
-    t = tile(text(c.get("/status/tiles")), "Splunk Observability")
+    page = text(c.get("/status/tiles"))
+    t = tile(page, "Splunk Observability")
     assert "dot-fail" in t and "Unreachable" in t and "HTTP 503" in t
+    assert route_of(page)[1] == "Every hop after your browser is inside dCloud lab."
     assert "dot-fail" in c.get("/api/checks?view=dot", headers={"hx-request": "true"}).text
 
 
@@ -426,7 +429,7 @@ def test_runs_send_nothing_to_splunk_even_with_old_hec_settings():
     c.post("/s/review/run", data={"example": "0"})
     c.post("/api/screens/review/run", json={"example": 0})
     assert lab.to("splunk.lab") == []
-    assert {r.url.path for r in lab.to(O11Y_HOST)} <= {"/healthz"}
+    assert lab.to(O11Y_HOST) == []
 
 
 def test_only_ai_defense_has_a_switch_and_an_old_splunk_cookie_is_ignored():

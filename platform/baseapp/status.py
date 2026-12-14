@@ -128,6 +128,8 @@ OFF_COOKIE = "baseapp_off"
 SWITCHABLE = ("aidefense",)
 SWITCH_NAMES = {"aidefense": "AI Defense"}
 OFF_REASON = "switched off on System status"
+OFFSITE_HEALTH = (" The one call that leaves the site is the Splunk Observability health check, which sends no "
+                  "data.")
 SWITCH_NOTE = " The switch turns it off for your own screen runs in this browser."
 
 
@@ -193,11 +195,11 @@ def _o11y_tile(settings: Settings, check: CheckResult | None) -> Tile:
     return tile("Reachable", f"{realm} · {check.ms} ms")
 
 
-def _outside(endpoints: Sequence[Endpoint], inputs_only: bool = False) -> list[Endpoint]:
+def _outside(endpoints: Sequence[Endpoint]) -> list[Endpoint]:
     """Endpoints not shown to be on-site, one per host."""
     out: dict[str, Endpoint] = {}
     for e in endpoints:
-        if not e.onsite and (e.gets_input or not inputs_only):
+        if not e.onsite:
             out.setdefault(e.host, e)
     return list(out.values())
 
@@ -206,24 +208,26 @@ def _hosts(endpoints: list[Endpoint]) -> str:
     return "\n".join(f"{e.host}: {e.why}" for e in endpoints)
 
 
-def _airgap_tile(endpoints: Sequence[Endpoint]) -> Tile:
-    meaning = ("Nothing in your app reaches the internet. Scripts, styles, fonts, the models and platform "
-               "services are all on-site, so it keeps working offline. Every address the app calls is checked: "
-               "a cluster name, a private address, or a domain set as on-site. The agentic harness you build "
-               "with is separate: its tool calls, such as MCP servers, go out through AI Defense.")
+def _airgap_tile(settings: Settings, endpoints: Sequence[Endpoint]) -> Tile:
+    meaning = ("Nothing your app's runs call reaches the internet. Scripts, styles, fonts, the models and AI "
+               "Defense are all on-site, so it keeps working offline. Every address a run calls is checked: "
+               "a cluster name, a private address, or a domain set as on-site."
+               f"{OFFSITE_HEALTH if settings.o11y.configured else ''} The agentic harness you build with is "
+               "separate: its tool calls, such as MCP servers, go out through AI Defense.")
     tile = partial(Tile, "airgap", "App air-gapped", "wifi-off", meaning=meaning)
     outside = _outside(endpoints)
     if outside:
         return tile("Not confirmed", _hosts(outside), state="fail")
     hosts = len({e.host for e in endpoints})
-    return tile("On", f"0 external calls · {plural(hosts, 'endpoint')} on-site" if hosts else "0 external calls")
+    calls = "0 external calls from runs" if settings.o11y.configured else "0 external calls"
+    return tile("On", f"{calls} · {plural(hosts, 'endpoint')} on-site" if hosts else calls)
 
 
 def _private_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) -> Tile:
     meaning = (f"What you type goes only to the models in {site}"
                f"{' and AI Defense' if settings.aidefense.configured else ''} and is never written to disk or "
                "logs.")
-    outside = _outside(endpoints, inputs_only=True)
+    outside = _outside(endpoints)
     if outside:
         return Tile("private", "Private data", "lock", "Not confirmed", _hosts(outside), meaning, "fail")
     return Tile("private", "Private data", "lock", "On-site", "0 bytes stored", meaning)
@@ -232,7 +236,7 @@ def _private_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) 
 def _region_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) -> Tile:
     meaning = (f"Every hop, from your browser to the app{' to AI Defense' if settings.aidefense.configured else ''}"
                f" to the model, is inside {site}, so regulated data stays in-region and you can show where it went.")
-    outside = _outside(endpoints, inputs_only=True)
+    outside = _outside(endpoints)
     if outside:
         return Tile("region", "Data residency", "landmark", "Not confirmed", _hosts(outside), meaning, "fail")
     return Tile("region", "Data residency", "landmark", "In-region",
@@ -294,7 +298,7 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
              "relevant sections. It runs inside the app.", "ok" if passages else "skip"),
         _aidefense_tile(settings, site, stats, checks.get("AI Defense"), "aidefense" in off),
         _o11y_tile(settings, checks.get("Splunk Observability")),
-        _airgap_tile(endpoints),
+        _airgap_tile(settings, endpoints),
         _private_tile(settings, site, endpoints),
         Tile("tokens", "Token cost", "coins", "$0", f"{stats.tokens:,} tokens",
              "On-site models have no per-token bill. The count is every token this build has used since it "
@@ -413,8 +417,9 @@ def chips(screen: ScreenSpec, settings: Settings, site: str, stats: Stats,
         value, meaning = {
             "airgap": ("Not confirmed" if outside else "On",
                        f"Not shown to be on-site: {', '.join(e.host for e in outside)}. See System status."
-                       if outside else "Nothing in this app reaches the internet. Scripts, styles and the model "
-                                       "are all on-site, so it keeps working offline."),
+                       if outside else "Nothing this screen calls reaches the internet. Scripts, styles and the "
+                                       "model are all on-site, so it keeps working offline."
+                                       f"{OFFSITE_HEALTH if settings.o11y.configured else ''}"),
             "stored": ("None", f"What you enter goes only to the {screen.model} model in {site} for this "
                                "answer. It is never written to disk or logs."),
             "runs": (f"{runs} · $0", f"Answers since this build started, and what they cost. On-site models "

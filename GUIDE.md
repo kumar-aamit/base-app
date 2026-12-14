@@ -46,12 +46,15 @@ Values in `<angle brackets>` come from your lab page.
    and runs go on without it. Its *Use for my runs* switch turns it off for your own screen runs
    in this browser, to compare the app with and without it. *Splunk Observability* shows
    **Reachable** when the cluster can reach the Splunk Observability realm where your harness
-   reports its tokens and metrics; your app's runs send it nothing. *App air-gapped*
-   covers your app only: the harness's tool calls, such as MCP servers, go out through AI Defense.
+   reports its tokens and metrics, amber **Unreachable** when it cannot (your app's runs are not
+   affected; tell the lab staff), and grey **Not connected** when the lab has not set a realm. Your
+   app's runs send it nothing. *App air-gapped* covers your app's runs only: the Splunk
+   Observability health check is the one call that leaves the site, and the harness's tool calls,
+   such as MCP servers, go out through AI Defense.
 4. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
    the tokens used and the cost, $0, measured on the lab's own GPUs.
 5. The **System status** link at the top right of every screen brings you back here; its dot
-   turns amber when a model is down. The footer shows your app's version, which goes up by one
+   turns amber when a model, AI Defense or Splunk Observability is down. The footer shows your app's version, which goes up by one
    with every push, so you can tell when a change is live.
 
 ![The system status page](guide-images/step-0-status.png)
