@@ -68,7 +68,7 @@ def test_footer_shows_app_version_build_and_platform(tmp_path):
     page = text(client(tmp_path, APP_COMMIT="7c20d4b1aa", OPENSHIFT_BUILD_NAME="user-7-3").get("/"))
     footer = page.split('<footer class="app-footer">')[1]
     assert "Mock App <strong>v3</strong>" in footer and "<code>7c20d4b</code>" in footer
-    assert "deployed" in footer and "base-app 0.3.0" in footer
+    assert "deployed" in footer and "base-app 0.3.1" in footer
     assert "OpenShift" not in footer
 
 
