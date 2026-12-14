@@ -128,6 +128,20 @@ class Tile:
     meaning: str
     state: str = "ok"  # ok, fail or skip
     logo: str = ""  # a product logo in static/vendor/logos/, shown instead of the icon
+    switch: str = ""  # on or off when the tile has a switch, else empty
+
+
+OFF_COOKIE = "baseapp_off"
+SWITCHABLE = ("aidefense", "splunk")
+SWITCH_NAMES = {"aidefense": "AI Defense", "splunk": "Splunk"}
+OFF_REASON = "switched off on System status"
+SWITCH_NOTE = " The switch turns it off for your own screen runs in this browser."
+
+
+def switched_off(cookie: str | None) -> frozenset[str]:
+    """The services this browser has switched off, from the OFF_COOKIE value: names joined by dots, since a
+    comma would make the cookie quoted."""
+    return frozenset(name.strip() for name in (cookie or "").split(".")) & frozenset(SWITCHABLE)
 
 
 def model_logo(endpoint: ModelEndpoint) -> str:
@@ -146,7 +160,7 @@ def _model_tile(tid: str, name: str, icon: str, check: CheckResult | None, endpo
     return tile("Ready", f"{check.ms} ms · {model_label(endpoint)}")
 
 
-def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None) -> Tile:
+def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None, off: bool) -> Tile:
     meaning = (f"Cisco AI Defense, on-site in {site}, checks prompts before they reach the model and "
                "answers before they reach you, against the policies your security team sets. Every app on this "
                "platform gets it with no code. It is used while its health check passes; when it cannot be "
@@ -156,6 +170,9 @@ def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckRes
         return tile("Not connected", "not set up", state="skip")
     if settings.mock:
         return tile("Mock mode", "not called", state="skip")
+    tile = partial(tile, meaning=meaning + SWITCH_NOTE, switch="on")
+    if off:
+        return tile("Off", "switched off in this browser", state="skip", switch="off")
     if check is None:
         return tile("Checking", "health check", state="skip")
     unchecked = f" · {stats.unchecked:,} unchecked" if stats.unchecked else ""
@@ -166,7 +183,7 @@ def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckRes
     return tile("Inspecting", f"{stats.inspected:,} checked · {stats.blocked:,} blocked{unchecked}")
 
 
-def _splunk_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None) -> Tile:
+def _splunk_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None, off: bool) -> Tile:
     meaning = (f"Runs are sent to Splunk in {site}, one event each: app, screen, model, timings, tokens and "
                "AI Defense verdicts. What you type and the answers are never sent, so every app can be "
                "watched in one place without moving the data. Events are sent while its health check passes "
@@ -176,6 +193,9 @@ def _splunk_tile(settings: Settings, site: str, stats: Stats, check: CheckResult
         return tile("Not connected", "not set up", state="skip")
     if settings.mock:
         return tile("Mock mode", "not called", state="skip")
+    tile = partial(tile, meaning=meaning + SWITCH_NOTE, switch="on")
+    if off:
+        return tile("Off", "switched off in this browser", state="skip", switch="off")
     lost = stats.events_failed + stats.events_skipped
     dropped = f" · {lost:,} not sent" if lost else ""
     if check is None:
@@ -258,7 +278,8 @@ def intro(settings: Settings, site: str) -> str:
 
 
 def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, KnowledgeIndex],
-          checks: dict[str, CheckResult] | None = None, endpoints: Sequence[Endpoint] = ()) -> list[Tile]:
+          checks: dict[str, CheckResult] | None = None, endpoints: Sequence[Endpoint] = (),
+          off: frozenset[str] = frozenset()) -> list[Tile]:
     checks = checks or {}
     mem = memory_mib()
     passages = sum(len(ix.passages) for ix in indexes.values())
@@ -282,8 +303,8 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
              f"{plural(passages, 'section')} · {search_ms:.0f} ms" if passages else "no documents yet",
              "Searches the documents in your app, such as a standard or a runbook, and gives the model the "
              "relevant sections. It runs inside the app.", "ok" if passages else "skip"),
-        _aidefense_tile(settings, site, stats, checks.get("AI Defense")),
-        _splunk_tile(settings, site, stats, checks.get("Splunk")),
+        _aidefense_tile(settings, site, stats, checks.get("AI Defense"), "aidefense" in off),
+        _splunk_tile(settings, site, stats, checks.get("Splunk"), "splunk" in off),
         _airgap_tile(endpoints),
         _private_tile(settings, site, endpoints),
         Tile("tokens", "Token cost", "coins", "$0", f"{stats.tokens:,} tokens",
@@ -326,7 +347,9 @@ def summary(all_tiles: list[Tile], mock: bool) -> Summary:
     if mock:
         return Summary("skip", "Mock mode", "The app is running without models, for rehearsals.", checked)
     idle = [t.name for t in all_tiles if t.status == "Not connected"]
-    detail = "App and both models are answering." + (f" Not connected: {', '.join(idle)}" if idle else "")
+    switched = [t.name for t in all_tiles if t.status == "Off"]
+    detail = ("App and both models are answering." + (f" Not connected: {', '.join(idle)}." if idle else "")
+              + (f" Switched off: {', '.join(switched)}." if switched else ""))
     return Summary("ok", "Ready to build", detail, checked)
 
 
@@ -358,7 +381,8 @@ def route(all_tiles: list[Tile], site: str, mock: bool, nvidia: bool) -> Route:
         Hop("Your app", "container on Kubernetes", worst("app")),
         Hop("AI Defense", by_id["aidefense"].status.lower() if "aidefense" in by_id else "", worst("aidefense")),
         Hop("NVIDIA models" if nvidia else "Models", "fast and smart, on GPUs", worst("fast", "smart")),
-        Hop("Splunk", "timings and counts only", worst("splunk")),
+        Hop("Splunk", "off" if "splunk" in by_id and by_id["splunk"].status == "Off" else "timings and counts only",
+            worst("splunk")),
     ]
     if mock:
         return Route(hops, "Mock mode: no hop after your app is called.", "skip")
@@ -387,7 +411,8 @@ class Chip:
 
 
 def chips(screen: ScreenSpec, settings: Settings, site: str, stats: Stats,
-          index: KnowledgeIndex | None, endpoints: Sequence[Endpoint] = ()) -> list[Chip]:
+          index: KnowledgeIndex | None, endpoints: Sequence[Endpoint] = (),
+          off: frozenset[str] = frozenset()) -> list[Chip]:
     outside = _outside(endpoints)
     chosen = screen.status if screen.status is not None else tuple(
         StatusChip(k) for k in DEFAULT_CHIPS + (("knowledge",) if screen.knowledge else ()))
@@ -418,4 +443,7 @@ def chips(screen: ScreenSpec, settings: Settings, site: str, stats: Stats,
                           "section they came from."),
         }[c.kind]
         out.append(Chip(c.kind, label, value, meaning, "fail" if c.kind == "airgap" and outside else "ok"))
+    if "aidefense" in off and settings.aidefense.configured and not settings.mock:
+        out.append(Chip("aidefense", "AI Defense", "Off", "AI Defense is switched off on System status, so your "
+                                                          "runs are not checked. Switch it on there.", "skip"))
     return out

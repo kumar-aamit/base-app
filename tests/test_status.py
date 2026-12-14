@@ -248,3 +248,71 @@ def test_route_strip_in_mock_mode_says_nothing_was_called(tmp_path):
     page = text(client(tmp_path, LLM_FAST_MODEL="nvidia/a", LLM_SMART_MODEL="nvidia/b").get("/status"))
     block = page.split('<section class="status-route')[1].split("</section>")[0]
     assert "NVIDIA models" in block and "Mock mode: no hop after your app is called." in block
+
+
+SERVICES = {"AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k",
+            "SPLUNK_HEC_URL": "https://splunk.lab", "SPLUNK_HEC_TOKEN": "t"}
+
+
+def checks(aid_ok=True):
+    from baseapp.health import CheckResult
+    ok = {n: CheckResult(n, True, "reachable", 1) for n in ("Fast model", "Smart model", "AI Defense", "Splunk")}
+    return ok if aid_ok else {**ok, "AI Defense": CheckResult("AI Defense", False, "HTTP 503", None)}
+
+
+def by_id(settings, off=frozenset(), aid_ok=True):
+    from baseapp.status import Stats, tiles
+    return {t.id: t for t in tiles(settings, "lab", Stats(), {}, checks(aid_ok), off=off)}
+
+
+def test_switched_off_reads_only_known_services():
+    from baseapp.status import switched_off
+    assert switched_off(None) == frozenset()
+    assert switched_off("") == frozenset()
+    assert switched_off(" aidefense . bogus.splunk.") == {"aidefense", "splunk"}
+
+
+def test_a_switched_off_service_tile_says_off_and_keeps_its_switch(tmp_path):
+    s = Settings.from_env({"APP_DIR": str(tmp_path), **SERVICES})
+    t = by_id(s, off=frozenset({"aidefense"}))
+    aid = t["aidefense"]
+    assert (aid.status, aid.metric, aid.state, aid.switch) == ("Off", "switched off in this browser", "skip", "off")
+    assert t["splunk"].switch == "on" and t["splunk"].status == "Streaming"
+    assert by_id(s, off=frozenset({"aidefense"}), aid_ok=False)["aidefense"].status == "Off"
+    assert by_id(s, aid_ok=False)["aidefense"].status == "Bypassed"
+    assert by_id(s, off=frozenset({"splunk"}))["splunk"].status == "Off"
+
+
+def test_no_switch_when_not_set_up_or_in_mock_mode(tmp_path):
+    for env in ({}, {**SERVICES, "LLM_MOCK": "1"}):
+        t = by_id(Settings.from_env({"APP_DIR": str(tmp_path), **env}), off=frozenset({"aidefense", "splunk"}))
+        assert t["aidefense"].switch == t["splunk"].switch == ""
+        assert t["aidefense"].status != "Off" and t["splunk"].status != "Off"
+
+
+def test_summary_names_switched_off_services_without_asking_for_attention(tmp_path):
+    from baseapp.status import summary
+    s = Settings.from_env({"APP_DIR": str(tmp_path), **SERVICES})
+    line = summary(list(by_id(s, off=frozenset({"aidefense"})).values()), mock=False)
+    assert (line.state, line.title) == ("ok", "Ready to build")
+    assert "Switched off: AI Defense" in line.detail
+
+
+def test_route_shows_a_switched_off_hop_as_off_and_grey(tmp_path):
+    from baseapp.status import route
+    s = Settings.from_env({"APP_DIR": str(tmp_path), **SERVICES})
+    hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"aidefense"})).values()), "lab", False, False).hops}
+    assert (hops["AI Defense"].detail, hops["AI Defense"].state) == ("off", "skip")
+    hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"splunk"})).values()), "lab", False, False).hops}
+    assert (hops["Splunk"].detail, hops["Splunk"].state) == ("off", "skip")
+
+
+def test_chip_shows_ai_defense_off_only_when_switched_off(tmp_path):
+    from baseapp.status import Stats, chips
+    screen = load_screen(NETCONF, "review")
+    s = Settings.from_env({"APP_DIR": str(NETCONF), **SERVICES})
+    off = chips(screen, s, "lab", Stats(), None, off=frozenset({"aidefense"}))
+    assert (off[-1].kind, off[-1].label, off[-1].value, off[-1].state) == ("aidefense", "AI Defense", "Off", "skip")
+    assert "aidefense" not in [c.kind for c in chips(screen, s, "lab", Stats(), None)]
+    bare = Settings.from_env({"APP_DIR": str(NETCONF)})
+    assert "aidefense" not in [c.kind for c in chips(screen, bare, "lab", Stats(), None, off=frozenset({"aidefense"}))]

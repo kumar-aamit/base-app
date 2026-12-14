@@ -26,8 +26,8 @@ from .llm import ModelError, complete_text
 from .pin import tree_hash
 from .runner import Blocked, RunError, RunResult, Runtime, load_runtime, run_screen
 from .screens import ScreenError
-from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, Stats, all_nvidia, chips, intro, route, summary,
-                     tile_groups, tiles)
+from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, OFF_COOKIE, OFF_REASON, SWITCH_NAMES, SWITCHABLE, Stats,
+                     all_nvidia, chips, intro, route, summary, switched_off, tile_groups, tiles)
 
 HERE = Path(__file__).parent
 LOGO_DIR = HERE / "static" / "vendor" / "logos"
@@ -143,15 +143,18 @@ def create_app(settings: Settings) -> FastAPI:
     async def endpoints() -> list[services.Endpoint]:
         return await services.locate(settings, getattr(app.state, "resolver", None) or services.resolve)
 
+    def off(request: Request) -> frozenset[str]:
+        return switched_off(request.cookies.get(OFF_COOKIE))
+
     async def status_page(request: Request):
         known = {name: result for name, (result, _) in last_health.items()}
         return templates.TemplateResponse(request, "status.html", page_context(
-            on_status=True, tiles=tiles(settings, site, stats, indexes, known, await endpoints()), asks=ASKS,
-            load_requests=LOAD_REQUESTS, intro=intro(settings, site)))
+            on_status=True, tiles=tiles(settings, site, stats, indexes, known, await endpoints(), off(request)),
+            asks=ASKS, load_requests=LOAD_REQUESTS, intro=intro(settings, site)))
 
-    async def screen_chips(screen):
+    async def screen_chips(screen, switched: frozenset[str]):
         return chips(screen, settings, site, stats, indexes.get(screen.name) if screen.knowledge else None,
-                     await endpoints())
+                     await endpoints(), switched)
 
     last_health: dict[str, tuple[CheckResult, float]] = {}
     service_checks = {
@@ -195,16 +198,19 @@ def create_app(settings: Settings) -> FastAPI:
         else:
             stats.record_event("sent")
 
-    async def run_recorded(screen, inputs: dict[str, str], example: int | None,
-                           background: BackgroundTasks) -> RunResult:
+    async def run_recorded(screen, inputs: dict[str, str], example: int | None, background: BackgroundTasks,
+                           switched: frozenset[str] = frozenset()) -> RunResult:
         """One run, counted on the status page and, while Splunk is healthy, sent to it after the response.
-        AI Defense checks the run only while its health check passes."""
+        AI Defense checks the run only while its health check passes. A service in `switched` was switched off
+        on System status: AI Defense is skipped with that reason, and no Splunk event is sent or counted."""
         endpoint = settings.smart if screen.model == "smart" else settings.fast
         report = partial(
             services.run_event, app=spec.name, version=settings.version, commit=settings.commit,
             lab_user=settings.lab_user, site=site, screen=screen.name, tier=screen.model, model=endpoint.model)
         skip = ""
-        if service_on("AI Defense"):
+        if service_on("AI Defense") and "aidefense" in switched:
+            skip = OFF_REASON
+        elif service_on("AI Defense"):
             check = await service_health("AI Defense")
             skip = "" if check.ok else f"health check failed ({check.detail})"
         event = None
@@ -229,7 +235,7 @@ def create_app(settings: Settings) -> FastAPI:
                            unchecked=result.unchecked)
             return result
         finally:
-            if event is not None and service_on("Splunk"):
+            if event is not None and service_on("Splunk") and "splunk" not in switched:
                 background.add_task(send_event, event)
 
     def screen_or_404(name: str):
@@ -273,7 +279,8 @@ def create_app(settings: Settings) -> FastAPI:
         rows += await all_checks()
         if request.headers.get("hx-request"):
             if request.query_params.get("view") == "dot":
-                state = "fail" if any(r.ok is False for r in rows) else "ok"
+                switched = {SWITCH_NAMES[n] for n in off(request)}
+                state = "fail" if any(r.ok is False and r.name not in switched for r in rows) else "ok"
                 return HTMLResponse(f'<span class="dot dot-{state}" aria-hidden="true"></span>')
             return templates.TemplateResponse(request, "partials/checks.html", {"rows": rows})
         return [asdict(r) for r in rows]
@@ -281,7 +288,25 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/status/tiles", response_class=HTMLResponse)
     async def status_tiles(request: Request):
         return templates.TemplateResponse(request, "partials/tiles.html", {
-            "tiles": tiles(settings, site, stats, indexes, await model_checks(), await endpoints())})
+            "tiles": tiles(settings, site, stats, indexes, await model_checks(), await endpoints(), off(request))})
+
+    @app.post("/status/services/{name}", response_class=HTMLResponse)
+    async def status_switch(request: Request, name: str):
+        """Switches AI Defense or Splunk off or on for this browser's screen runs. Only htmx sends the header,
+        so a form on another site cannot switch a guardrail off."""
+        if name not in SWITCHABLE:
+            raise HTTPException(status_code=404, detail=f"no service named {name}")
+        if not request.headers.get("hx-request"):
+            raise HTTPException(status_code=403, detail="switches are changed from the System status page")
+        on = (await request.form()).get("on") == "1"
+        switched = off(request) - {name} if on else off(request) | {name}
+        response = templates.TemplateResponse(request, "partials/tiles.html", {
+            "tiles": tiles(settings, site, stats, indexes, await model_checks(), await endpoints(), switched)})
+        if switched:
+            response.set_cookie(OFF_COOKIE, ".".join(sorted(switched)), max_age=31536000, path="/", samesite="lax")
+        else:
+            response.delete_cookie(OFF_COOKIE, path="/", samesite="lax")
+        return response
 
     @app.post("/status/ask/{tier}", response_class=HTMLResponse)
     async def status_ask(request: Request, tier: str):
@@ -339,21 +364,24 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/s/{name}", response_class=HTMLResponse)
     async def screen_page(request: Request, name: str):
         screen = screen_or_404(name)
-        return templates.TemplateResponse(request, f"layouts/{screen.layout}.html",
-                                          page_context(screen=screen, current=name, chips=await screen_chips(screen)))
+        switched = off(request)
+        context = page_context(screen=screen, current=name, chips=await screen_chips(screen, switched))
+        if "aidefense" in switched:
+            context["aidefense"] = False
+        return templates.TemplateResponse(request, f"layouts/{screen.layout}.html", context)
 
     @app.post("/s/{name}/run", response_class=HTMLResponse)
     async def screen_run(request: Request, name: str, background: BackgroundTasks):
         screen = screen_or_404(name)
         try:
             inputs, example = await form_inputs(request, screen)
-            result = await run_recorded(screen, inputs, example, background)
+            result = await run_recorded(screen, inputs, example, background, off(request))
         except Blocked as exc:
             return templates.TemplateResponse(request, "partials/blocked.html", {"b": exc})
         except RunError as exc:
             return templates.TemplateResponse(request, "partials/run_error.html", {"message": str(exc)})
         return templates.TemplateResponse(request, "partials/answer.html", {
-            "screen": screen, "r": result, "site": site, "chips": await screen_chips(screen),
+            "screen": screen, "r": result, "site": site, "chips": await screen_chips(screen, off(request)),
             "cite": lambda ref: _source_label(result, ref)})
 
     @app.post("/api/screens/{name}/run")

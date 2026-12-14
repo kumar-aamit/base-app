@@ -43,7 +43,9 @@ Values in `<angle brackets>` come from your lab page.
    Defense checking prompts and answers, Splunk recording runs, the app air-gapped, private data,
    data residency, $0 per token, speed under load and pinned model versions. AI Defense and
    Splunk show grey **Not connected** when the lab has not set them up, and amber **Bypassed** or
-   **Not sending** when their health check fails and runs go on without them. *App air-gapped*
+   **Not sending** when their health check fails and runs go on without them. Their *Use for my
+   runs* switch turns them off for your own screen runs in this browser, to compare the app
+   with and without them. *App air-gapped*
    covers your app only: the harness's tool calls, such as MCP servers, go out through AI Defense.
 4. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
    the tokens used and the cost, $0, measured on the lab's own GPUs.
