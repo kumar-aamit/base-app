@@ -275,13 +275,16 @@ def summary_line(page: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", block.split(">", 1)[1])).strip()
 
 
-def test_summary_says_all_ready_and_names_services_not_connected():
+def test_summary_says_all_ready_and_names_services_not_set_up():
     app, c = make(Lab(), **AID, **O11Y)
     line = summary_line(text(c.get("/status/tiles")))
     assert line.startswith("Ready to build App and both models are answering. Checked ") and line.endswith(" UTC")
+    app, c = make(Lab(), **O11Y)
+    assert summary_line(text(c.get("/status/tiles"))).startswith(
+        "Ready to build App and both models are answering. AI Defense is not set up. Checked ")
     app, c = make(Lab())
     assert summary_line(text(c.get("/status/tiles"))).startswith(
-        "Ready to build App and both models are answering. Not connected: AI Defense, Splunk Observability.")
+        "Ready to build App and both models are answering. AI Defense and Splunk Observability are not set up.")
 
 
 def test_summary_counts_what_needs_attention():

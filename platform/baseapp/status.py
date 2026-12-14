@@ -335,7 +335,8 @@ def summary(all_tiles: list[Tile], mock: bool) -> Summary:
         return Summary("skip", "Mock mode", "The app is running without models, for rehearsals.", checked)
     idle = [t.name for t in all_tiles if t.status == "Not connected"]
     switched = [t.name for t in all_tiles if t.status == "Off"]
-    detail = ("App and both models are answering." + (f" Not connected: {', '.join(idle)}." if idle else "")
+    not_set_up = f" {' and '.join(idle)} {'is' if len(idle) == 1 else 'are'} not set up." if idle else ""
+    detail = ("App and both models are answering." + not_set_up
               + (f" Switched off: {', '.join(switched)}." if switched else ""))
     return Summary("ok", "Ready to build", detail, checked)
 
