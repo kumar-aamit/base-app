@@ -4,11 +4,11 @@ import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from functools import lru_cache, partial
+from functools import lru_cache
 from pathlib import Path
 
 import httpx
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -20,7 +20,7 @@ from . import __version__, services
 from .appspec import ICON_DIR, AppSpec, AppSpecError, load_app_spec
 from .config import Settings
 from .files import extract_text
-from .health import CheckResult, check_aidefense, check_splunk, run_checks
+from .health import CheckResult, check_aidefense, check_o11y, run_checks
 from .hookrunner import HookError
 from .llm import ModelError, complete_text
 from .pin import tree_hash
@@ -123,7 +123,7 @@ def create_app(settings: Settings) -> FastAPI:
                                                                     all_nvidia(settings))
 
     def http_client(verify: bool = True) -> httpx.AsyncClient:
-        """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed collector."""
+        """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed AI Defense."""
         attr = "http" if verify else "http_insecure"
         if getattr(app.state, attr, None) is None:
             setattr(app.state, attr, httpx.AsyncClient(verify=verify))
@@ -159,11 +159,11 @@ def create_app(settings: Settings) -> FastAPI:
     last_health: dict[str, tuple[CheckResult, float]] = {}
     service_checks = {
         "AI Defense": lambda: check_aidefense(settings.aidefense, http_client(settings.aidefense.verify_tls)),
-        "Splunk": lambda: check_splunk(settings.splunk, http_client(settings.splunk.verify_tls)),
+        "Splunk Observability": lambda: check_o11y(settings.o11y, http_client()),
     }
 
     def service_on(name: str) -> bool:
-        svc = settings.aidefense if name == "AI Defense" else settings.splunk
+        svc = settings.aidefense if name == "AI Defense" else settings.o11y
         return svc.configured and not settings.mock
 
     def mark(name: str, ok: bool, detail: str) -> None:
@@ -178,65 +178,35 @@ def create_app(settings: Settings) -> FastAPI:
         return last_health[name][0]
 
     async def all_checks() -> list[CheckResult]:
-        rows = await run_checks(settings, http_client())
         names = [n for n in service_checks if service_on(n)]
-        return rows + list(await asyncio.gather(*(service_health(n) for n in names)))
+        rows, services_ = await asyncio.gather(run_checks(settings, http_client()),
+                                               asyncio.gather(*(service_health(n) for n in names)))
+        return rows + list(services_)
 
     async def model_checks() -> dict[str, CheckResult]:
         return {r.name: r for r in await all_checks()}
 
-    async def send_event(event: dict) -> None:
-        if not (await service_health("Splunk")).ok:
-            stats.record_event("skipped")
-            return
-        try:
-            await services.send_event(http_client(settings.splunk.verify_tls), settings.splunk, event)
-        except services.ServiceError as exc:
-            log.warning("%s", exc)
-            mark("Splunk", False, str(exc))
-            stats.record_event("failed")
-        else:
-            stats.record_event("sent")
-
-    async def run_recorded(screen, inputs: dict[str, str], example: int | None, background: BackgroundTasks,
+    async def run_recorded(screen, inputs: dict[str, str], example: int | None,
                            switched: frozenset[str] = frozenset()) -> RunResult:
-        """One run, counted on the status page and, while Splunk is healthy, sent to it after the response.
-        AI Defense checks the run only while its health check passes. A service in `switched` was switched off
-        on System status: AI Defense is skipped with that reason, and no Splunk event is sent or counted."""
-        endpoint = settings.smart if screen.model == "smart" else settings.fast
-        report = partial(
-            services.run_event, app=spec.name, version=settings.version, commit=settings.commit,
-            lab_user=settings.lab_user, site=site, screen=screen.name, tier=screen.model, model=endpoint.model)
+        """One run, counted on the status page. AI Defense checks it only while its health check passes, and
+        not at all when `switched` holds it, because it was switched off on System status."""
         skip = ""
         if service_on("AI Defense") and "aidefense" in switched:
             skip = OFF_REASON
         elif service_on("AI Defense"):
             check = await service_health("AI Defense")
             skip = "" if check.ok else f"health check failed ({check.detail})"
-        event = None
         try:
             result = await run_screen(rt, screen, inputs, example, http_client(),
                                       http_client(settings.aidefense.verify_tls), skip_aidefense=skip)
         except Blocked as exc:
             stats.record_inspections(exc.inspections, blocked=True)
-            event = report(outcome="blocked", inspections=exc.inspections, blocked_at=exc.stage,
-                           rules=exc.verdict.rules, event_id=exc.verdict.event_id)
             raise
-        except RunError:
-            event = report(outcome="error")
-            raise
-        else:
-            if result.aidefense_failed:
-                mark("AI Defense", False, result.unchecked.removeprefix("answer not checked: "))
-            stats.record_run(screen.name, result.total_ms, result.tokens)
-            stats.record_inspections(result.inspections, unchecked=bool(result.unchecked))
-            event = report(outcome="answered", total_ms=result.total_ms, model_ms=result.model_ms,
-                           tokens=result.tokens, sources=len(result.sources), inspections=result.inspections,
-                           unchecked=result.unchecked)
-            return result
-        finally:
-            if event is not None and service_on("Splunk") and "splunk" not in switched:
-                background.add_task(send_event, event)
+        if result.aidefense_failed:
+            mark("AI Defense", False, result.unchecked.removeprefix("answer not checked: "))
+        stats.record_run(screen.name, result.total_ms, result.tokens)
+        stats.record_inspections(result.inspections, unchecked=bool(result.unchecked))
+        return result
 
     def screen_or_404(name: str):
         if rt is None or name not in rt.screens:
@@ -292,7 +262,7 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/status/services/{name}", response_class=HTMLResponse)
     async def status_switch(request: Request, name: str):
-        """Switches AI Defense or Splunk off or on for this browser's screen runs. Only htmx sends the header,
+        """Switches AI Defense off or on for this browser's screen runs. Only htmx sends the header,
         so a form on another site cannot switch a guardrail off."""
         if name not in SWITCHABLE:
             raise HTTPException(status_code=404, detail=f"no service named {name}")
@@ -371,11 +341,11 @@ def create_app(settings: Settings) -> FastAPI:
         return templates.TemplateResponse(request, f"layouts/{screen.layout}.html", context)
 
     @app.post("/s/{name}/run", response_class=HTMLResponse)
-    async def screen_run(request: Request, name: str, background: BackgroundTasks):
+    async def screen_run(request: Request, name: str):
         screen = screen_or_404(name)
         try:
             inputs, example = await form_inputs(request, screen)
-            result = await run_recorded(screen, inputs, example, background, off(request))
+            result = await run_recorded(screen, inputs, example, off(request))
         except Blocked as exc:
             return templates.TemplateResponse(request, "partials/blocked.html", {"b": exc})
         except RunError as exc:
@@ -385,10 +355,10 @@ def create_app(settings: Settings) -> FastAPI:
             "cite": lambda ref: _source_label(result, ref)})
 
     @app.post("/api/screens/{name}/run")
-    async def api_run(name: str, body: RunRequest, background: BackgroundTasks):
+    async def api_run(name: str, body: RunRequest):
         screen = screen_or_404(name)
         try:
-            result = await run_recorded(screen, body.inputs, body.example, background)
+            result = await run_recorded(screen, body.inputs, body.example)
         except Blocked as exc:
             return JSONResponse({"error": str(exc), "blocked": {
                 "stage": exc.stage, "rules": list(exc.verdict.rules), "event_id": exc.verdict.event_id}},

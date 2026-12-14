@@ -40,17 +40,21 @@ Values in `<angle brackets>` come from your lab page.
    Grey **Mock mode** means the app is running without models, for rehearsals. Then App air-gapped,
    Private data, Data residency, Token cost and Under load are grey too: no model was called, so
    they have nothing to show. With models, the other tiles show why on-site AI matters: AI
-   Defense checking prompts and answers, Splunk recording runs, the app air-gapped, private data,
-   data residency, $0 per token, speed under load and pinned model versions. AI Defense and
-   Splunk show grey **Not connected** when the lab has not set them up, and amber **Bypassed** or
-   **Not sending** when their health check fails and runs go on without them. Their *Use for my
-   runs* switch turns them off for your own screen runs in this browser, to compare the app
-   with and without them. *App air-gapped*
-   covers your app only: the harness's tool calls, such as MCP servers, go out through AI Defense.
+   Defense checking prompts and answers, the app air-gapped, private data, data residency,
+   $0 per token, speed under load and pinned model versions. AI Defense shows grey **Not
+   connected** when the lab has not set it up, and amber **Bypassed** when its health check fails
+   and runs go on without it. Its *Use for my runs* switch turns it off for your own screen runs
+   in this browser, to compare the app with and without it. *Splunk Observability* shows
+   **Reachable** when the cluster can reach the Splunk Observability realm where your harness
+   reports its tokens and metrics, amber **Unreachable** when it cannot (your app's runs are not
+   affected; tell the lab staff), and grey **Not connected** when the lab has not set a realm. Your
+   app's runs send it nothing. *App air-gapped* covers your app's runs only: the Splunk
+   Observability health check is the one call that leaves the site, and the harness's tool calls,
+   such as MCP servers, go out through AI Defense.
 4. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
    the tokens used and the cost, $0, measured on the lab's own GPUs.
 5. The **System status** link at the top right of every screen brings you back here; its dot
-   turns amber when a model is down. The footer shows your app's version, which goes up by one
+   turns amber when a model, AI Defense or Splunk Observability is down. The footer shows your app's version, which goes up by one
    with every push, so you can tell when a change is live.
 
 ![The system status page](guide-images/step-0-status.png)

@@ -19,7 +19,8 @@ LABEL = MOCK["risk"]["label"]
 MODELS = {"LLM_FAST_URL": "http://fast/v1", "LLM_FAST_MODEL": "meta-llama/Llama-3.1-8B-Instruct",
           "LLM_SMART_URL": "http://smart/v1", "LLM_SMART_MODEL": "nvidia/nemotron-3.5-super"}
 AID = {"AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "aid-key"}
-SPLUNK = {"SPLUNK_HEC_URL": "https://splunk.lab:8088", "SPLUNK_HEC_TOKEN": "hec-token", "SPLUNK_INDEX": "lab"}
+O11Y = {"SPLUNK_REALM": "us1"}
+O11Y_HOST = "ingest.us1.observability.splunkcloud.com"
 SAFE = {"is_safe": True, "classifications": [], "rules": [], "event_id": "ev-ok"}
 UNSAFE = {"is_safe": False, "classifications": ["PRIVACY_VIOLATION"], "event_id": "ev-42",
           "rules": [{"rule_name": "PII", "classification": "PRIVACY_VIOLATION"}]}
@@ -30,11 +31,10 @@ def text(r) -> str:
 
 
 class Lab:
-    """Fake on-site services: models, AI Defense and Splunk, each answering what the test sets."""
+    """Fake services: models, AI Defense and Splunk Observability, each answering what the test sets."""
 
-    def __init__(self, inspect=(SAFE,), aid_health=200, splunk_health=200, splunk_event=200):
-        self.inspect, self.aid_health = list(inspect), aid_health
-        self.splunk_health, self.splunk_event = splunk_health, splunk_event
+    def __init__(self, inspect=(SAFE,), aid_health=200, o11y_health=200):
+        self.inspect, self.aid_health, self.o11y_health = list(inspect), aid_health, o11y_health
         self.calls: list[tuple[str, httpx.Request]] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
@@ -45,10 +45,10 @@ class Lab:
         if host == "aid.lab":
             reply = self.inspect.pop(0) if len(self.inspect) > 1 else self.inspect[0]
             return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
+        if host == O11Y_HOST:
+            return httpx.Response(self.o11y_health if req.url.path == "/healthz" else 404)
         if host == "splunk.lab":
-            if req.url.path.endswith("/health"):
-                return httpx.Response(self.splunk_health, json={"text": "HEC is healthy"})
-            return httpx.Response(self.splunk_event, json={"text": "Success", "code": 0})
+            return httpx.Response(200, json={"text": "Success", "code": 0})
         if req.url.path.endswith("/models"):
             return httpx.Response(200, json={"data": [{"id": MODELS["LLM_FAST_MODEL"]},
                                                       {"id": MODELS["LLM_SMART_MODEL"]}]})
@@ -74,18 +74,18 @@ def tile(page: str, name: str) -> str:
 
 
 def test_settings_read_both_services_from_the_environment():
-    s = Settings.from_env({**AID, **SPLUNK, "SPLUNK_INSECURE_TLS": "1"})
+    s = Settings.from_env({**AID, **O11Y})
     assert s.aidefense.configured and s.aidefense.inspect_url == "https://aid.lab/api/v1/inspect/chat"
-    assert s.aidefense.verify_tls and not s.splunk.verify_tls and s.splunk.index == "lab"
+    assert s.aidefense.verify_tls and s.o11y.health_url == f"https://{O11Y_HOST}/healthz"
     full = Settings.from_env({"AIDEFENSE_URL": "https://aid.lab/api/v1/inspect/chat/", "AIDEFENSE_API_KEY": "k"})
     assert full.aidefense.inspect_url == "https://aid.lab/api/v1/inspect/chat"
     blank = Settings.from_env({})
-    assert not blank.aidefense.configured and not blank.splunk.configured
+    assert not blank.aidefense.configured and not blank.o11y.configured
 
 
 def test_tiles_say_not_connected_until_the_services_are_set_up(tmp_path):
     page = text(TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"}))).get("/status"))
-    for name in ("AI Defense", "Splunk"):
+    for name in ("AI Defense", "Splunk Observability"):
         assert "dot-skip" in tile(page, name) and "Not connected" in tile(page, name)
     assert "Mock mode" in tile(page, "Data residency")
     app, c = make(Lab())
@@ -98,7 +98,7 @@ def test_product_tiles_show_their_logo_and_models_show_nvidia_only_for_nvidia_mo
         page = TestClient(app).get("/status").text
         return dict(re.findall(r'<span class="tile-logo logo-(\w+)">.*?</span>\s*<span class="tile-name">([^<]+)',
                                page, flags=re.S))
-    assert logos() == {"cisco": "AI Defense", "splunk": "Splunk"}
+    assert logos() == {"cisco": "AI Defense", "splunk": "Splunk Observability"}
     both = logos(LLM_FAST_MODEL="nvidia/llama-3.1-nemotron-nano-8b-v1", LLM_SMART_MODEL="nvidia/nemotron-3.5-super")
     assert set(both) == {"cisco", "splunk", "nvidia"}
     other = logos(LLM_FAST_MODEL="meta-llama/Llama-3.1-8B-Instruct")
@@ -113,11 +113,11 @@ def test_logos_are_decorative_and_carry_no_title():
 
 def test_mock_mode_calls_neither_service(tmp_path):
     lab = Lab()
-    app, c = make(lab, LLM_MOCK="1", **AID, **SPLUNK)
+    app, c = make(lab, LLM_MOCK="1", **AID, **O11Y)
     c.post("/s/review/run", data={"example": "0"})
     page = text(c.get("/status/tiles"))
     assert lab.calls == []
-    assert "Mock mode" in tile(page, "AI Defense") and "Mock mode" in tile(page, "Splunk")
+    assert "Mock mode" in tile(page, "AI Defense") and "Mock mode" in tile(page, "Splunk Observability")
 
 
 def test_ai_defense_checks_the_prompt_before_the_model_and_the_answer_after():
@@ -162,7 +162,7 @@ def test_a_blocked_answer_is_not_shown():
 
 def test_a_failed_health_check_leaves_ai_defense_out_and_says_so():
     lab = Lab(aid_health=503)
-    app, c = make(lab, **AID, **SPLUNK)
+    app, c = make(lab, **AID)
     frag = text(c.post("/s/review/run", data={"example": "0"}))
     assert lab.inspections() == [] and len(lab.to("fast")) == 1
     assert "Not checked by AI Defense: health check failed (HTTP 503)" in frag and LABEL in frag
@@ -171,8 +171,6 @@ def test_a_failed_health_check_leaves_ai_defense_out_and_says_so():
     t = tile(page, "AI Defense")
     assert "dot-fail" in t and "Bypassed" in t and "HTTP 503" in t and "runs go unchecked · 1 unchecked" in t
     assert summary_line(page).startswith("1 needs attention AI Defense")
-    e = json.loads([r for r in lab.to("splunk.lab") if r.url.path.endswith("/event")][-1].content)["event"]
-    assert e["outcome"] == "answered" and e["aidefense"] == {"skipped": "health check failed (HTTP 503)"}
     api = c.post("/api/screens/review/run", json={"example": 0}).json()
     assert api["aidefense_checks"] == 0 and api["aidefense_unchecked"] == "health check failed (HTTP 503)"
 
@@ -210,74 +208,6 @@ def test_health_results_are_reused_for_thirty_seconds():
     assert [r.method for r in lab.to("aid.lab")].count("GET") == 1
 
 
-def test_splunk_gets_one_event_per_run_without_what_anyone_typed():
-    lab = Lab()
-    app, c = make(lab, **AID, **SPLUNK, LAB_USER="user-7", APP_VERSION="4")
-    secret = "hostname SECRET-CORE-SW\nenable password cisco123"
-    r = c.post("/api/screens/review/run", json={"inputs": {"config": secret, "platform": "Cisco IOS XE switch"}})
-    assert r.status_code == 200 and r.json()["aidefense_checks"] == 2
-    sent = [r for r in lab.to("splunk.lab") if r.url.path == "/services/collector/event"]
-    assert len(sent) == 1 and sent[0].headers["authorization"] == "Splunk hec-token"
-    body = json.loads(sent[0].content)
-    assert body["index"] == "lab" and body["sourcetype"] == "base-app:run"
-    e = body["event"]
-    assert e["outcome"] == "answered" and e["screen"] == "review" and e["tier"] == "fast"
-    assert e["tokens"] == 99 and e["aidefense_checks"] == 2 and e["lab_user"] == "user-7" and e["version"] == "4"
-    assert "SECRET" not in sent[0].content.decode() and "cisco123" not in sent[0].content.decode()
-    assert ANSWER[:40] not in sent[0].content.decode()
-
-
-def test_splunk_records_blocks_with_their_rules():
-    lab = Lab(inspect=(UNSAFE,))
-    app, c = make(lab, **AID, **SPLUNK)
-    c.post("/s/review/run", data={"example": "0"})
-    e = json.loads(lab.to("splunk.lab")[-1].content)["event"]
-    assert e["outcome"] == "blocked"
-    assert e["aidefense"] == {"blocked_at": "prompt", "rules": ["PII"], "event_id": "ev-42"}
-
-
-def test_splunk_tile_streams_then_shows_down_when_the_collector_fails():
-    lab = Lab()
-    app, c = make(lab, **SPLUNK)
-    c.post("/s/review/run", data={"example": "0"})
-    t = tile(text(c.get("/status/tiles")), "Splunk")
-    assert "Streaming" in t and "1 event sent" in t
-    lab.splunk_event = 403
-    c.post("/s/review/run", data={"example": "0"})
-    t = tile(text(c.get("/status/tiles")), "Splunk")
-    assert "dot-fail" in t and "Not sending" in t and "Splunk returned HTTP 403 · 1 not sent" in t
-    c.post("/s/review/run", data={"example": "0"})
-    events = [r for r in lab.to("splunk.lab") if r.url.path.endswith("/event")]
-    assert len(events) == 2
-    s = app.state.stats
-    assert (s.events_sent, s.events_failed, s.events_skipped) == (1, 1, 1)
-
-
-def test_an_unhealthy_collector_gets_no_events():
-    lab = Lab(splunk_health=503)
-    app, c = make(lab, **SPLUNK)
-    r = c.post("/s/review/run", data={"example": "0"})
-    assert LABEL in text(r)
-    assert [x for x in lab.to("splunk.lab") if x.url.path.endswith("/event")] == []
-    assert app.state.stats.events_skipped == 1
-
-
-def test_an_unhealthy_collector_turns_the_tile_and_the_header_dot_red():
-    lab = Lab(splunk_health=503)
-    app, c = make(lab, **SPLUNK)
-    t = tile(text(c.get("/status/tiles")), "Splunk")
-    assert "dot-fail" in t and "HTTP 503" in t
-    assert "dot-fail" in c.get("/api/checks?view=dot", headers={"hx-request": "1"}).text
-    assert [r["name"] for r in c.get("/api/checks").json()] == ["App", "Fast model", "Smart model", "Splunk"]
-
-
-def test_splunk_is_left_out_of_checks_when_not_set_up():
-    lab = Lab()
-    app, c = make(lab)
-    assert [r["name"] for r in c.get("/api/checks").json()] == ["App", "Fast model", "Smart model"]
-    assert lab.to("splunk.lab") == []
-
-
 def where(**answers):
     """A resolver that knows only the hosts it is given; any other name does not resolve."""
     async def resolver(host):
@@ -292,13 +222,11 @@ def test_endpoints_are_on_site_by_cluster_name_private_address_allowlist_or_dns(
     s = Settings.from_env({"LLM_FAST_URL": "http://nim-fast.ai.svc:8000/v1", "LLM_FAST_MODEL": "m",
                            "LLM_SMART_URL": "https://198.18.133.10/v1", "LLM_SMART_MODEL": "m",
                            "AIDEFENSE_URL": "https://aid.dcloud.example", "AIDEFENSE_API_KEY": "k",
-                           "SPLUNK_HEC_URL": "https://splunk.corp.example:8088", "SPLUNK_HEC_TOKEN": "t",
-                           "ONSITE_DOMAINS": ".dcloud.example"})
-    found = asyncio.run(locate(s, where(**{"splunk.corp.example": ["10.1.2.3"]})))
+                           "SPLUNK_REALM": "us1", "ONSITE_DOMAINS": ".dcloud.example"})
+    found = asyncio.run(locate(s, where()))
     assert [(e.name, e.onsite, e.why) for e in found] == [
         ("Fast model", True, "cluster-internal name"), ("Smart model", True, "private address"),
-        ("AI Defense", True, "listed in ONSITE_DOMAINS"), ("Splunk", True, "resolves to a private address")]
-    assert [e.gets_input for e in found] == [True, True, True, False]
+        ("AI Defense", True, "listed in ONSITE_DOMAINS")]
     mock = Settings.from_env({"LLM_MOCK": "1", "LLM_FAST_URL": "https://8.8.8.8/v1", "LLM_FAST_MODEL": "m"})
     assert asyncio.run(locate(mock, where())) == []
 
@@ -332,22 +260,14 @@ def test_a_public_model_turns_air_gap_private_data_residency_and_the_chip_amber(
                      text(c.get("/s/review")))
 
 
-def test_an_external_splunk_breaks_the_air_gap_but_not_private_data():
-    lab = Lab()
-    app, c = make(lab, SPLUNK_HEC_URL="https://splunk.cloud.example", SPLUNK_HEC_TOKEN="t",
-                  resolver=where(**{"splunk.cloud.example": ["52.1.2.3"]}))
-    page = text(c.get("/status/tiles"))
-    assert "Not confirmed" in tile(page, "App air-gapped")
-    assert "splunk.cloud.example: resolves to a public address" in tile(page, "App air-gapped")
-    assert "On-site" in tile(page, "Private data") and "In-region" in tile(page, "Data residency")
-
-
 def test_all_on_site_endpoints_keep_the_tiles_green():
     lab = Lab()
-    app, c = make(lab, **AID, **SPLUNK)
+    app, c = make(lab, **AID, **O11Y)
     t = tile(text(c.get("/status")), "App air-gapped")
-    assert "dot-ok" in t and "0 external calls · 4 endpoints on-site" in t
+    assert "dot-ok" in t and "0 external calls from runs · 3 endpoints on-site" in t and "splunkcloud" not in t
     assert "MCP servers, go out through AI Defense" in t
+    assert "The one call that leaves the site is the Splunk Observability health check" in t
+    assert "leaves the site" not in tile(text(make(Lab(), **AID)[1].get("/status")), "App air-gapped")
 
 
 def summary_line(page: str) -> str:
@@ -356,20 +276,19 @@ def summary_line(page: str) -> str:
 
 
 def test_summary_says_all_ready_and_names_services_not_connected():
-    app, c = make(Lab(), **AID, **SPLUNK)
+    app, c = make(Lab(), **AID, **O11Y)
     line = summary_line(text(c.get("/status/tiles")))
     assert line.startswith("Ready to build App and both models are answering. Checked ") and line.endswith(" UTC")
     app, c = make(Lab())
     assert summary_line(text(c.get("/status/tiles"))).startswith(
-        "Ready to build App and both models are answering. Not connected: AI Defense, Splunk")
+        "Ready to build App and both models are answering. Not connected: AI Defense, Splunk Observability.")
 
 
 def test_summary_counts_what_needs_attention():
-    app, c = make(Lab(), SPLUNK_HEC_URL="https://splunk.cloud.example", SPLUNK_HEC_TOKEN="t",
-                  resolver=where(**{"splunk.cloud.example": ["52.1.2.3"]}))
+    app, c = make(Lab(o11y_health=503), **O11Y)
     page = text(c.get("/status/tiles"))
     assert 'class="status-summary summary-fail"' in page
-    assert summary_line(page).startswith("1 needs attention App air-gapped Checked")
+    assert summary_line(page).startswith("1 needs attention Splunk Observability Checked")
     app, c = make(Lab(), LLM_FAST_URL="https://8.8.4.4/v1", resolver=where())
     assert summary_line(text(c.get("/status/tiles"))).startswith(
         "3 need attention App air-gapped, Private data, Data residency")
@@ -383,7 +302,7 @@ def test_summary_is_checking_until_the_first_check_then_mock_mode(tmp_path):
 
 def test_tiles_and_blocked_notice_have_no_external_urls():
     lab = Lab(inspect=(UNSAFE,))
-    app, c = make(lab, **AID, **SPLUNK)
+    app, c = make(lab, **AID, **O11Y)
     for body in (c.get("/status").text, c.post("/s/review/run", data={"example": "0"}).text):
         urls = re.findall(r"https?://[^\s\"')]+", body)
         assert [u for u in urls if not u.startswith("http://www.w3.org/")] == []
@@ -397,14 +316,14 @@ def route_of(page: str) -> tuple[list[tuple[str, str]], str]:
 
 
 def test_route_strip_colors_each_hop_by_its_tile():
-    app, c = make(Lab(), **AID, **SPLUNK)
+    app, c = make(Lab(), **AID, **O11Y)
     c.get("/api/checks")
     hops, note = route_of(text(c.get("/status/tiles")))
-    assert [n for n, _ in hops] == ["Your browser", "Your app", "AI Defense", "Models", "Splunk"]
+    assert [n for n, _ in hops] == ["Your browser", "Your app", "AI Defense", "Models"]
     assert note == "Every hop after your browser is inside dCloud lab."
     app, c = make(Lab())
     hops, _ = route_of(text(c.get("/status")))
-    assert dict(hops)["AI Defense"] == "skip" and dict(hops)["Splunk"] == "skip"
+    assert dict(hops)["AI Defense"] == "skip"
 
 
 def test_route_strip_says_when_a_hop_is_not_on_site():
@@ -455,19 +374,6 @@ def test_api_runs_ignore_the_switch():
     assert c.post("/api/screens/review/run", json={"example": 0}).json()["aidefense_checks"] == 2
 
 
-def test_splunk_off_sends_and_counts_nothing_even_for_blocked_runs():
-    lab = Lab(inspect=(UNSAFE,))
-    app, c = make(lab, **AID, **SPLUNK)
-    switch(c, "splunk", False)
-    c.post("/s/review/run", data={"example": "0"})
-    c.post("/s/review/run", data={"example": "0"})
-    assert "notice-fail" in c.post("/s/review/run", data={}).text
-    assert len(lab.inspections()) == 2
-    assert [r for r in lab.to("splunk.lab") if not r.url.path.endswith("/health")] == []
-    s = app.state.stats
-    assert (s.events_sent, s.events_failed, s.events_skipped) == (0, 0, 0)
-
-
 def test_switch_route_refuses_plain_posts_and_unknown_services():
     app, c = make(Lab(), **AID)
     switch(c, "aidefense", False)
@@ -486,12 +392,51 @@ def test_a_switched_off_service_that_is_down_does_not_turn_the_header_dot_amber(
     assert "dot-ok" in dot()
 
 
-def test_switching_both_back_on_clears_the_cookie():
-    app, c = make(Lab(), **AID, **SPLUNK)
-    switch(c, "aidefense", False)
-    switch(c, "splunk", False)
-    assert c.cookies.get("baseapp_off") == "aidefense.splunk"
-    switch(c, "aidefense", True)
-    assert c.cookies.get("baseapp_off") == "splunk"
-    switch(c, "splunk", True)
-    assert "baseapp_off" not in c.cookies
+def test_o11y_reads_only_a_bare_realm():
+    assert Settings.from_env(O11Y).o11y.health_url == f"https://{O11Y_HOST}/healthz"
+    for bad in ("", "US1", "us1 ", "us1 x", "us1.evil.example/x"):
+        assert not Settings.from_env({"SPLUNK_REALM": bad}).o11y.configured
+
+
+def test_o11y_tile_says_reachable_with_the_realm_and_time():
+    app, c = make(Lab(), **O11Y)
+    t = tile(text(c.get("/status/tiles")), "Splunk Observability")
+    assert "dot-ok" in t and "Reachable" in t and re.search(r"us1 · \d+ ms", t) and "Use for my runs" not in t
+    assert [r["name"] for r in c.get("/api/checks").json()] == ["App", "Fast model", "Smart model",
+                                                               "Splunk Observability"]
+
+
+def test_o11y_unreachable_is_amber_and_turns_the_header_dot_amber():
+    app, c = make(Lab(o11y_health=503), **O11Y)
+    page = text(c.get("/status/tiles"))
+    t = tile(page, "Splunk Observability")
+    assert "dot-fail" in t and "Unreachable" in t and "HTTP 503" in t
+    assert route_of(page)[1] == "Every hop after your browser is inside dCloud lab."
+    assert "dot-fail" in c.get("/api/checks?view=dot", headers={"hx-request": "true"}).text
+
+
+def test_a_bad_realm_is_not_connected_and_calls_nothing():
+    lab = Lab()
+    app, c = make(lab, SPLUNK_REALM="us1.evil.example/x")
+    assert "Not connected" in tile(text(c.get("/status/tiles")), "Splunk Observability")
+    assert [r["name"] for r in c.get("/api/checks").json()] == ["App", "Fast model", "Smart model"]
+    assert not [h for h, _ in lab.calls if "splunkcloud" in h or "evil" in h]
+
+
+def test_runs_send_nothing_to_splunk_even_with_old_hec_settings():
+    lab = Lab(inspect=(UNSAFE,))
+    app, c = make(lab, **AID, **O11Y, SPLUNK_HEC_URL="https://splunk.lab:8088", SPLUNK_HEC_TOKEN="t")
+    c.post("/s/review/run", data={"example": "0"})
+    c.post("/api/screens/review/run", json={"example": 0})
+    assert lab.to("splunk.lab") == []
+    assert lab.to(O11Y_HOST) == []
+
+
+def test_only_ai_defense_has_a_switch_and_an_old_splunk_cookie_is_ignored():
+    lab = Lab()
+    app, c = make(lab, **AID, **O11Y)
+    assert switch(c, "splunk", False).status_code == 404
+    c.cookies.set("baseapp_off", "aidefense.splunk")
+    assert "switched off on System status" in text(c.post("/s/review/run", data={"example": "0"}))
+    assert lab.inspections() == []
+    assert "Max-Age=0" in switch(c, "aidefense", True).headers["set-cookie"]

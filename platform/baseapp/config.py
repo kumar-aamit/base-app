@@ -56,22 +56,18 @@ class AIDefense:
 
 
 @dataclass(frozen=True)
-class Splunk:
-    """Splunk HTTP Event Collector, on-site. url is the collector base, such as https://splunk:8088."""
+class O11y:
+    """Splunk Observability Cloud, where the agentic harness reports. The app only checks it is reachable."""
 
-    url: str = ""
-    token: str = ""
-    index: str = ""
-    verify_tls: bool = True
-
-    def __post_init__(self):
-        object.__setattr__(self, "url", self.url.strip().rstrip("/"))
-        object.__setattr__(self, "token", self.token.strip())
-        object.__setattr__(self, "index", self.index.strip())
+    realm: str = ""
 
     @property
     def configured(self) -> bool:
-        return bool(self.url and self.token)
+        return bool(re.fullmatch(r"[a-z0-9]+", self.realm))
+
+    @property
+    def health_url(self) -> str:
+        return f"https://ingest.{self.realm}.observability.splunkcloud.com/healthz"
 
 
 def _on(env: Mapping[str, str], name: str) -> bool:
@@ -99,7 +95,7 @@ class Settings:
     lab_user: str = ""
     version: str = "dev"
     aidefense: AIDefense = field(default_factory=AIDefense)
-    splunk: Splunk = field(default_factory=Splunk)
+    o11y: O11y = field(default_factory=O11y)
     onsite_domains: tuple[str, ...] = ()
 
     @classmethod
@@ -119,8 +115,7 @@ class Settings:
             version=app_version(env),
             aidefense=AIDefense(env.get("AIDEFENSE_URL", ""), env.get("AIDEFENSE_API_KEY", ""),
                                 verify_tls=not _on(env, "AIDEFENSE_INSECURE_TLS")),
-            splunk=Splunk(env.get("SPLUNK_HEC_URL", ""), env.get("SPLUNK_HEC_TOKEN", ""),
-                          env.get("SPLUNK_INDEX", ""), verify_tls=not _on(env, "SPLUNK_INSECURE_TLS")),
+            o11y=O11y(env.get("SPLUNK_REALM", "")),
             onsite_domains=tuple(d.strip().strip(".").lower() for d in env.get("ONSITE_DOMAINS", "").split(",")
                                  if d.strip().strip(".")),
         )

@@ -56,9 +56,6 @@ class Stats:
     inspected: int = 0
     blocked: int = 0
     unchecked: int = 0
-    events_sent: int = 0
-    events_failed: int = 0
-    events_skipped: int = 0
 
     def record_run(self, screen: str, total_ms: int, tokens: int | None) -> None:
         self.runs[screen] = self.runs.get(screen, 0) + 1
@@ -69,10 +66,6 @@ class Stats:
         self.inspected += n
         self.blocked += int(blocked)
         self.unchecked += int(unchecked)
-
-    def record_event(self, outcome: str) -> None:
-        """outcome is sent, failed or skipped (Splunk was unhealthy, so no send was tried)."""
-        setattr(self, f"events_{outcome}", getattr(self, f"events_{outcome}") + 1)
 
     @property
     def load_median(self) -> int | None:
@@ -114,7 +107,7 @@ TILE_GROUPS = (
     ("app", "App", ("app", "knowledge")),
     ("models", "Models", ("fast", "smart", "models")),
     ("security", "Security", ("aidefense", "airgap", "private", "region")),
-    ("observability", "Observability", ("splunk", "tokens", "load")),
+    ("observability", "Observability", ("o11y", "tokens", "load")),
 )
 
 
@@ -132,9 +125,11 @@ class Tile:
 
 
 OFF_COOKIE = "baseapp_off"
-SWITCHABLE = ("aidefense", "splunk")
-SWITCH_NAMES = {"aidefense": "AI Defense", "splunk": "Splunk"}
+SWITCHABLE = ("aidefense",)
+SWITCH_NAMES = {"aidefense": "AI Defense"}
 OFF_REASON = "switched off on System status"
+OFFSITE_HEALTH = (" The one call that leaves the site is the Splunk Observability health check, which sends no "
+                  "data.")
 SWITCH_NOTE = " The switch turns it off for your own screen runs in this browser."
 
 
@@ -183,33 +178,28 @@ def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckRes
     return tile("Inspecting", f"{stats.inspected:,} checked · {stats.blocked:,} blocked{unchecked}")
 
 
-def _splunk_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None, off: bool) -> Tile:
-    meaning = (f"Runs are sent to Splunk in {site}, one event each: app, screen, model, timings, tokens and "
-               "AI Defense verdicts. What you type and the answers are never sent, so every app can be "
-               "watched in one place without moving the data. Events are sent while its health check passes "
-               "and skipped while it fails; runs are never held up.")
-    tile = partial(Tile, "splunk", "Splunk", "activity", meaning=meaning, logo="splunk")
-    if not settings.splunk.configured:
+def _o11y_tile(settings: Settings, check: CheckResult | None) -> Tile:
+    realm = settings.o11y.realm
+    meaning = (f"Your agentic harness sends its traces, token counts and metrics from the lab VM to Splunk "
+               f"Observability Cloud{f', realm {realm}' if settings.o11y.configured else ''}, where you review "
+               "your build. This checks from the cluster that it answers. Nothing from your app's runs is sent.")
+    tile = partial(Tile, "o11y", "Splunk Observability", "activity", meaning=meaning, logo="splunk")
+    if not settings.o11y.configured:
         return tile("Not connected", "not set up", state="skip")
     if settings.mock:
         return tile("Mock mode", "not called", state="skip")
-    tile = partial(tile, meaning=meaning + SWITCH_NOTE, switch="on")
-    if off:
-        return tile("Off", "switched off in this browser", state="skip", switch="off")
-    lost = stats.events_failed + stats.events_skipped
-    dropped = f" · {lost:,} not sent" if lost else ""
     if check is None:
-        return tile("Checking", f"{plural(stats.events_sent, 'event')} sent{dropped}", state="skip")
+        return tile("Checking", realm, state="skip")
     if not check.ok:
-        return tile("Not sending", f"{check.detail}{dropped}", state="fail")
-    return tile("Streaming", f"{plural(stats.events_sent, 'event')} sent{dropped}")
+        return tile("Unreachable", check.detail, state="fail")
+    return tile("Reachable", f"{realm} · {check.ms} ms")
 
 
-def _outside(endpoints: Sequence[Endpoint], inputs_only: bool = False) -> list[Endpoint]:
+def _outside(endpoints: Sequence[Endpoint]) -> list[Endpoint]:
     """Endpoints not shown to be on-site, one per host."""
     out: dict[str, Endpoint] = {}
     for e in endpoints:
-        if not e.onsite and (e.gets_input or not inputs_only):
+        if not e.onsite:
             out.setdefault(e.host, e)
     return list(out.values())
 
@@ -218,24 +208,26 @@ def _hosts(endpoints: list[Endpoint]) -> str:
     return "\n".join(f"{e.host}: {e.why}" for e in endpoints)
 
 
-def _airgap_tile(endpoints: Sequence[Endpoint]) -> Tile:
-    meaning = ("Nothing in your app reaches the internet. Scripts, styles, fonts, the models and platform "
-               "services are all on-site, so it keeps working offline. Every address the app calls is checked: "
-               "a cluster name, a private address, or a domain set as on-site. The agentic harness you build "
-               "with is separate: its tool calls, such as MCP servers, go out through AI Defense.")
+def _airgap_tile(settings: Settings, endpoints: Sequence[Endpoint]) -> Tile:
+    meaning = ("Nothing your app's runs call reaches the internet. Scripts, styles, fonts, the models and AI "
+               "Defense are all on-site, so it keeps working offline. Every address a run calls is checked: "
+               "a cluster name, a private address, or a domain set as on-site."
+               f"{OFFSITE_HEALTH if settings.o11y.configured else ''} The agentic harness you build with is "
+               "separate: its tool calls, such as MCP servers, go out through AI Defense.")
     tile = partial(Tile, "airgap", "App air-gapped", "wifi-off", meaning=meaning)
     outside = _outside(endpoints)
     if outside:
         return tile("Not confirmed", _hosts(outside), state="fail")
     hosts = len({e.host for e in endpoints})
-    return tile("On", f"0 external calls · {plural(hosts, 'endpoint')} on-site" if hosts else "0 external calls")
+    calls = "0 external calls from runs" if settings.o11y.configured else "0 external calls"
+    return tile("On", f"{calls} · {plural(hosts, 'endpoint')} on-site" if hosts else calls)
 
 
 def _private_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) -> Tile:
     meaning = (f"What you type goes only to the models in {site}"
                f"{' and AI Defense' if settings.aidefense.configured else ''} and is never written to disk or "
-               f"logs.{' Splunk gets only timings, counts and verdicts.' if settings.splunk.configured else ''}")
-    outside = _outside(endpoints, inputs_only=True)
+               "logs.")
+    outside = _outside(endpoints)
     if outside:
         return Tile("private", "Private data", "lock", "Not confirmed", _hosts(outside), meaning, "fail")
     return Tile("private", "Private data", "lock", "On-site", "0 bytes stored", meaning)
@@ -244,7 +236,7 @@ def _private_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) 
 def _region_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) -> Tile:
     meaning = (f"Every hop, from your browser to the app{' to AI Defense' if settings.aidefense.configured else ''}"
                f" to the model, is inside {site}, so regulated data stays in-region and you can show where it went.")
-    outside = _outside(endpoints, inputs_only=True)
+    outside = _outside(endpoints)
     if outside:
         return Tile("region", "Data residency", "landmark", "Not confirmed", _hosts(outside), meaning, "fail")
     return Tile("region", "Data residency", "landmark", "In-region",
@@ -265,14 +257,15 @@ def all_nvidia(settings: Settings) -> bool:
 
 
 def intro(settings: Settings, site: str) -> str:
-    """The line under the status page heading. AI Defense and Splunk are skipped while unhealthy and
+    """The line under the status page heading. AI Defense is skipped while unhealthy and
     mock mode calls no model, so it claims nothing a tile could contradict."""
     lead = "Describe what you need and the agentic harness builds the app. "
     if settings.mock:
         return lead + f"It runs in {site}; mock mode is on, so no model is called."
     vendor = "NVIDIA models" if all_nvidia(settings) else "the lab's own models"
     added = [text for on, text in ((settings.aidefense.configured, "Cisco AI Defense checking prompts and answers"),
-                                   (settings.splunk.configured, "Splunk recording run timings")) if on]
+                                   (settings.o11y.configured, "Splunk Observability watching the agentic harness"))
+             if on]
     return (lead + f"It runs in {site} on {vendor} and dedicated GPUs"
             + (f", with {' and '.join(added)}" if added else "") + ".")
 
@@ -304,8 +297,8 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
              "Searches the documents in your app, such as a standard or a runbook, and gives the model the "
              "relevant sections. It runs inside the app.", "ok" if passages else "skip"),
         _aidefense_tile(settings, site, stats, checks.get("AI Defense"), "aidefense" in off),
-        _splunk_tile(settings, site, stats, checks.get("Splunk"), "splunk" in off),
-        _airgap_tile(endpoints),
+        _o11y_tile(settings, checks.get("Splunk Observability")),
+        _airgap_tile(settings, endpoints),
         _private_tile(settings, site, endpoints),
         Tile("tokens", "Token cost", "coins", "$0", f"{stats.tokens:,} tokens",
              "On-site models have no per-token bill. The count is every token this build has used since it "
@@ -368,7 +361,7 @@ class Route:
 
 
 def route(all_tiles: list[Tile], site: str, mock: bool, nvidia: bool) -> Route:
-    """The path a run takes, from the browser to Splunk, each hop colored by its tile's live state.
+    """The path a run takes, from the browser to the models, each hop colored by its tile's live state.
     The browser is on the user's own machine, so the note only speaks for the hops after it."""
     by_id = {t.id: t for t in all_tiles}
 
@@ -381,8 +374,6 @@ def route(all_tiles: list[Tile], site: str, mock: bool, nvidia: bool) -> Route:
         Hop("Your app", "container on Kubernetes", worst("app")),
         Hop("AI Defense", by_id["aidefense"].status.lower() if "aidefense" in by_id else "", worst("aidefense")),
         Hop("NVIDIA models" if nvidia else "Models", "fast and smart, on GPUs", worst("fast", "smart")),
-        Hop("Splunk", "off" if "splunk" in by_id and by_id["splunk"].status == "Off" else "timings and counts only",
-            worst("splunk")),
     ]
     if mock:
         return Route(hops, "Mock mode: no hop after your app is called.", "skip")
@@ -426,8 +417,9 @@ def chips(screen: ScreenSpec, settings: Settings, site: str, stats: Stats,
         value, meaning = {
             "airgap": ("Not confirmed" if outside else "On",
                        f"Not shown to be on-site: {', '.join(e.host for e in outside)}. See System status."
-                       if outside else "Nothing in this app reaches the internet. Scripts, styles and the model "
-                                       "are all on-site, so it keeps working offline."),
+                       if outside else "Nothing this screen calls reaches the internet. Scripts, styles and the "
+                                       "model are all on-site, so it keeps working offline."
+                                       f"{OFFSITE_HEALTH if settings.o11y.configured else ''}"),
             "stored": ("None", f"What you enter goes only to the {screen.model} model in {site} for this "
                                "answer. It is never written to disk or logs."),
             "runs": (f"{runs} · $0", f"Answers since this build started, and what they cost. On-site models "
