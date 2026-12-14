@@ -6,7 +6,7 @@ start again at zero when a new build rolls out; the pod stays stateless.
 import statistics
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
 
@@ -40,6 +40,9 @@ ASKS = {
     },
 }
 LOAD_REQUESTS = 10
+# Tiles whose good news only a model call can back up. Mock mode calls no model, so they show grey.
+MOCK_METRICS = {"airgap": "nothing called", "private": "nothing sent", "region": "nothing sent",
+                "tokens": "no tokens used", "load": "no GPUs used"}
 LOAD_PROMPT = "Reply with one word: the severity (low, medium or high) of 'interface Gi1/0/3 changed state to down'."
 
 
@@ -144,8 +147,8 @@ def _model_tile(tid: str, name: str, icon: str, check: CheckResult | None, endpo
 
 
 def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None) -> Tile:
-    meaning = (f"Cisco AI Defense, on-site in {site}, checks every prompt before it reaches the model and every "
-               "answer before it reaches you, against the policies your security team sets. Every app on this "
+    meaning = (f"Cisco AI Defense, on-site in {site}, checks prompts before they reach the model and "
+               "answers before they reach you, against the policies your security team sets. Every app on this "
                "platform gets it with no code. It is used while its health check passes; when it cannot be "
                "reached, runs go on without it and each answer says it was not checked.")
     tile = partial(Tile, "aidefense", "AI Defense", "shield-check", meaning=meaning, logo="cisco")
@@ -164,7 +167,7 @@ def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckRes
 
 
 def _splunk_tile(settings: Settings, site: str, stats: Stats, check: CheckResult | None) -> Tile:
-    meaning = (f"Every run is sent to Splunk in {site} as one event: app, screen, model, timings, tokens and "
+    meaning = (f"Runs are sent to Splunk in {site}, one event each: app, screen, model, timings, tokens and "
                "AI Defense verdicts. What you type and the answers are never sent, so every app can be "
                "watched in one place without moving the data. Events are sent while its health check passes "
                "and skipped while it fails; runs are never held up.")
@@ -228,6 +231,32 @@ def _region_tile(settings: Settings, site: str, endpoints: Sequence[Endpoint]) -
                 f"{4 if settings.aidefense.configured else 3} hops on-site", meaning)
 
 
+def pinned_metric(settings: Settings) -> str:
+    """The Model version tile's metric. The model names are already on the Fast and Smart tiles."""
+    set_ = [f"{tier} {ep.precision}" for tier, ep in (("smart", settings.smart), ("fast", settings.fast))
+            if ep.model and ep.precision]
+    return " · ".join(set_) if set_ else "fixed until you change them"
+
+
+def all_nvidia(settings: Settings) -> bool:
+    """True when at least one model is set and every set model ID starts with nvidia/."""
+    models = [ep.model for ep in (settings.fast, settings.smart) if ep.model]
+    return bool(models) and all(m.lower().startswith("nvidia/") for m in models)
+
+
+def intro(settings: Settings, site: str) -> str:
+    """The line under the status page heading. AI Defense and Splunk are skipped while unhealthy and
+    mock mode calls no model, so it claims nothing a tile could contradict."""
+    lead = "Describe what you need and the agentic harness builds the app. "
+    if settings.mock:
+        return lead + f"It runs in {site}; mock mode is on, so no model is called."
+    vendor = "NVIDIA models" if all_nvidia(settings) else "the lab's own models"
+    added = [text for on, text in ((settings.aidefense.configured, "Cisco AI Defense checking prompts and answers"),
+                                   (settings.splunk.configured, "Splunk recording run timings")) if on]
+    return (lead + f"It runs in {site} on {vendor} and dedicated GPUs"
+            + (f", with {' and '.join(added)}" if added else "") + ".")
+
+
 def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, KnowledgeIndex],
           checks: dict[str, CheckResult] | None = None, endpoints: Sequence[Endpoint] = ()) -> list[Tile]:
     checks = checks or {}
@@ -238,7 +267,7 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
         ix.search("password telnet snmp ssh", k=4)
     search_ms = (time.perf_counter() - probe) * 1000
     fast, smart = settings.fast, settings.smart
-    return [
+    out = [
         Tile("app", "App", "server", "Ready",
              f"v{settings.version} · {settings.commit[:7]}" + (f" · {mem:.0f} MiB" if mem else ""),
              "Your app runs as a small container on the Kubernetes cluster. Every push rebuilds it and "
@@ -265,13 +294,16 @@ def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, Knowle
              f"10 at once · median {stats.load_median} ms" if stats.load_median else "dedicated GPUs",
              f"These GPUs are not shared with other tenants, so answers stay fast when everyone asks at "
              f"once. The test below sends {LOAD_REQUESTS} requests at once to the fast model."),
-        Tile("models", "Model version", "sliders-horizontal", "Pinned",
-             f"{model_label(smart)}\n{model_label(fast)}",
+        Tile("models", "Model version", "sliders-horizontal", "Pinned", pinned_metric(settings),
              f"Smart tier: {smart.model or 'not configured'}"
              f"{' at ' + smart.precision if smart.precision else ''}. Fast tier: {fast.model or 'not configured'}"
              f"{' at ' + fast.precision if fast.precision else ''}. You choose the models, their precision "
              "and when they change, so answers stay consistent."),
     ]
+    if settings.mock:
+        out = [replace(t, status="Mock mode", metric=MOCK_METRICS[t.id], state="skip") if t.id in MOCK_METRICS else t
+               for t in out]
+    return out
 
 
 @dataclass(frozen=True)
@@ -292,9 +324,51 @@ def summary(all_tiles: list[Tile], mock: bool) -> Summary:
     if any(t.status == "Checking" for t in all_tiles):
         return Summary("skip", "Checking…", "", checked)
     if mock:
-        return Summary("skip", "Mock mode", "the app is running without models, for rehearsals", checked)
+        return Summary("skip", "Mock mode", "The app is running without models, for rehearsals.", checked)
     idle = [t.name for t in all_tiles if t.status == "Not connected"]
-    return Summary("ok", "All systems ready", f"Not connected: {', '.join(idle)}" if idle else "", checked)
+    detail = "App and both models are answering." + (f" Not connected: {', '.join(idle)}" if idle else "")
+    return Summary("ok", "Ready to build", detail, checked)
+
+
+@dataclass(frozen=True)
+class Hop:
+    name: str
+    detail: str
+    state: str  # ok, fail or skip
+
+
+@dataclass(frozen=True)
+class Route:
+    hops: list[Hop]
+    note: str
+    state: str
+
+
+def route(all_tiles: list[Tile], site: str, mock: bool, nvidia: bool) -> Route:
+    """The path a run takes, from the browser to Splunk, each hop colored by its tile's live state.
+    The browser is on the user's own machine, so the note only speaks for the hops after it."""
+    by_id = {t.id: t for t in all_tiles}
+
+    def worst(*ids: str) -> str:
+        states = [by_id[i].state for i in ids if i in by_id]
+        return "fail" if "fail" in states else "skip" if "skip" in states else "ok"
+
+    hops = [
+        Hop("Your browser", "what you type", "ok"),
+        Hop("Your app", "container on Kubernetes", worst("app")),
+        Hop("AI Defense", by_id["aidefense"].status.lower() if "aidefense" in by_id else "", worst("aidefense")),
+        Hop("NVIDIA models" if nvidia else "Models", "fast and smart, on GPUs", worst("fast", "smart")),
+        Hop("Splunk", "timings and counts only", worst("splunk")),
+    ]
+    if mock:
+        return Route(hops, "Mock mode: no hop after your app is called.", "skip")
+    if worst("airgap", "private", "region") == "fail":
+        return Route(hops, f"Not every hop after your browser is shown to be inside {site}. See Security.", "fail")
+    inside = f"Every hop after your browser is inside {site}."
+    failing = [h.name for h in hops if h.state == "fail"]
+    if failing:
+        return Route(hops, f"{inside} Needs attention: {', '.join(failing)}.", "fail")
+    return Route(hops, inside, "ok")
 
 
 def tile_groups(all_tiles: list[Tile]) -> list[tuple[str, str, list[Tile]]]:

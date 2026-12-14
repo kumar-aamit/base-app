@@ -108,7 +108,7 @@ class Settings:
             app_dir=Path(env.get("APP_DIR") or "/opt/app-root/app"),
             port=int(env.get("APP_PORT") or 8742),
             commit=env.get("APP_COMMIT") or "dev",
-            site_name=env.get("SITE_NAME") or "dCloud lab",
+            site_name=env.get("SITE_NAME") or "dCloud RTP",
             mock=_on(env, "LLM_MOCK"),
             api_key=env.get("LLM_API_KEY", "").strip() or None,
             fast=ModelEndpoint(env.get("LLM_FAST_URL", ""), env.get("LLM_FAST_MODEL", ""),

@@ -2,6 +2,16 @@
 {% block title %}System status · {{ spec.name }}{% endblock %}
 {% block page_class %}page-wide status-page{% endblock %}
 {% block content %}
+<div class="status-head">
+  <div class="status-title">
+    <h1>System status</h1>
+    <nav class="status-jump" aria-label="On this page">
+      <a href="#group-try">Try the models ↓</a>
+      {%- if screens %}<a href="/s/{{ screens[0].name }}">Back to {{ screens[0].title }}</a>{% endif %}
+    </nav>
+  </div>
+  <p class="lede status-intro">{{ intro }}</p>
+</div>
 <div class="tile-groups" aria-label="System status" hx-get="/status/tiles" hx-trigger="load, refresh-tiles from:body"
      hx-swap="innerHTML">
   {% include "partials/tiles.html" %}

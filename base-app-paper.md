@@ -230,7 +230,7 @@ LLM_SMART_URL=http://nemotron-super.models.svc:8000/v1
 LLM_SMART_MODEL=nvidia/nemotron-3.5-super
 LLM_API_KEY=                 # optional
 LLM_MOCK=0                   # 1 = each example's mock answer, no GPU (tests, dry runs)
-SITE_NAME="dCloud lab"       # default site in the trust signals; app.yaml can set its own
+SITE_NAME="dCloud RTP"       # default site in the trust signals; app.yaml can set its own
 ```
 
 ### Serving the smart tier on four RTX PRO 6000s

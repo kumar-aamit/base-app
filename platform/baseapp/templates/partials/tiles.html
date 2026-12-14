@@ -5,6 +5,16 @@
   {%- if s.detail %}<span class="summary-detail">{{ s.detail }}</span>{% endif %}
   <span class="summary-time">Checked {{ s.checked }}</span>
 </div>
+{% set r = status_route(tiles) %}
+<section class="status-route route-{{ r.state }}" aria-label="The path a run takes">
+  <ol class="hops">
+    {% for h in r.hops %}
+    <li class="hop hop-{{ h.state }}"><span class="dot dot-{{ h.state }}" aria-hidden="true"></span>
+      <span class="hop-text"><strong>{{ h.name }}</strong><span>{{ h.detail }}</span></span></li>
+    {% endfor %}
+  </ol>
+  <p class="route-note">{{ r.note }}</p>
+</section>
 {% for gid, title, group in tile_groups(tiles) %}
 <section class="tile-group group-{{ gid }}" style="--n: {{ group|length }}" aria-labelledby="group-{{ gid }}">
   <h2 class="group-label" id="group-{{ gid }}">{{ title }}</h2>

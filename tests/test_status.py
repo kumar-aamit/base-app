@@ -16,7 +16,7 @@ NETCONF = ROOT / "examples" / "netconf-guard" / "app"
 
 
 def client(app_dir, **env):
-    settings = Settings.from_env({"APP_DIR": str(app_dir), "LLM_MOCK": "1", "SITE_NAME": "dCloud San Jose", **env})
+    settings = Settings.from_env({"APP_DIR": str(app_dir), "LLM_MOCK": "1", "SITE_NAME": "dCloud RTP", **env})
     return TestClient(create_app(settings))
 
 
@@ -52,13 +52,15 @@ def test_model_tile_lists_both_models_with_precision(tmp_path):
     page = text(client(tmp_path, LLM_FAST_MODEL="meta-llama/Llama-3.1-8B-Instruct",
                        LLM_SMART_MODEL="nvidia/nemotron-3.5-super",
                        LLM_FAST_PRECISION="FP8", LLM_SMART_PRECISION="NVFP4").get("/status"))
-    assert "nemotron-3.5-super · NVFP4\nLlama-3.1-8B-Instruct · FP8" in page
+    assert "smart NVFP4 · fast FP8" in status_tile(page, "Model version")
 
 
 def test_model_tile_claims_no_precision_unless_set(tmp_path):
     page = text(client(tmp_path, LLM_FAST_MODEL="meta-llama/Llama-3.1-8B-Instruct",
                        LLM_SMART_MODEL="nvidia/nemotron-3.5-super").get("/status"))
-    assert "nemotron-3.5-super\nLlama-3.1-8B-Instruct" in page
+    assert "fixed until you change them" in status_tile(page, "Model version")
+    metric = status_tile(page, "Model version").split('<span class="tile-metric">')[1].split("</span>")[0]
+    assert "Llama-3.1-8B-Instruct" not in metric
     assert "NVFP4" not in page and "FP8" not in page
 
 
@@ -181,3 +183,68 @@ def test_no_external_urls_on_status_page_or_fragments(tmp_path):
                  c.get("/static/css/base.css").text):
         urls = re.findall(r"https?://[^\s\"')]+", body)
         assert [u for u in urls if not u.startswith("http://www.w3.org/")] == []
+
+
+def status_tile(page: str, name: str) -> str:
+    return page.split(f'<span class="tile-name">{name}</span>')[1].split('<div class="tile ')[0]
+
+
+def test_mock_mode_greys_the_tiles_no_model_call_backs_up(tmp_path):
+    page = text(client(tmp_path).get("/status/tiles"))
+    for name, metric in (("App air-gapped", "nothing called"), ("Private data", "nothing sent"),
+                         ("Data residency", "nothing sent"), ("Token cost", "no tokens used"),
+                         ("Under load", "no GPUs used")):
+        t = status_tile(page, name)
+        assert "dot-skip" in t and "Mock mode" in t and metric in t, name
+    assert "0 external calls" not in page and "In-region" not in page and "dedicated GPUs" not in page
+
+
+def test_status_page_has_one_heading_and_says_what_the_platform_is(tmp_path):
+    page = text(client(tmp_path).get("/status"))
+    assert re.findall(r"<h1[^>]*>([^<]+)</h1>", page) == ["System status"]
+    intro = page.split('<p class="lede status-intro">')[1].split("</p>")[0]
+    assert "the agentic harness" in intro and "OpenClaw" not in intro and "dCloud RTP" in intro
+    assert "no model is called" in intro and "GPUs" not in intro
+    assert "AI Defense" not in intro and "Splunk" not in intro
+
+
+def test_intro_names_nvidia_and_the_services_only_when_they_are_there(tmp_path):
+    from baseapp.status import intro
+    plain = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_FAST_MODEL": "m", "LLM_SMART_MODEL": "n"})
+    assert "NVIDIA" not in intro(plain, "lab")
+    full = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_FAST_MODEL": "nvidia/a", "LLM_SMART_MODEL": "nvidia/b",
+                              "AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k",
+                              "SPLUNK_HEC_URL": "https://splunk.lab", "SPLUNK_HEC_TOKEN": "t"})
+    text_ = intro(full, "lab")
+    assert text_ == ("Describe what you need and the agentic harness builds the app. It runs in lab on NVIDIA models "
+                     "and dedicated GPUs, with Cisco AI Defense checking prompts and answers and Splunk recording "
+                     "run timings.")
+    assert intro(plain, "lab").endswith("on the lab's own models and dedicated GPUs.")
+
+
+def test_intro_and_route_agree_on_nvidia_when_only_one_model_is_set(tmp_path):
+    from baseapp.status import all_nvidia, intro
+    one = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_SMART_MODEL": "nvidia/b"})
+    assert all_nvidia(one) and "NVIDIA models" in intro(one, "lab")
+    page = text(client(tmp_path, LLM_SMART_MODEL="nvidia/b").get("/status"))
+    assert "<strong>NVIDIA models</strong>" in page.split('<section class="status-route')[1]
+    assert not all_nvidia(Settings.from_env({"APP_DIR": str(tmp_path)}))
+
+
+def test_asks_and_load_refresh_the_tiles_without_nesting_them(tmp_path):
+    for partial in ("ask.html", "load.html"):
+        body = (ROOT / "platform" / "baseapp" / "templates" / "partials" / partial).read_text()
+        assert 'hx-target=".tile-groups"' in body and 'hx-target=".tiles"' not in body
+
+
+def test_status_head_links_to_the_demos_and_back_to_the_app():
+    page = text(client(NETCONF).get("/status"))
+    head = page.split('<div class="status-head">')[1].split("</div>\n  <p")[0]
+    assert 'href="#group-try"' in head and 'href="/s/review"' in head
+    assert 'id="group-try"' in page
+
+
+def test_route_strip_in_mock_mode_says_nothing_was_called(tmp_path):
+    page = text(client(tmp_path, LLM_FAST_MODEL="nvidia/a", LLM_SMART_MODEL="nvidia/b").get("/status"))
+    block = page.split('<section class="status-route')[1].split("</section>")[0]
+    assert "NVIDIA models" in block and "Mock mode: no hop after your app is called." in block

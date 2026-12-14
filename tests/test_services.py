@@ -62,7 +62,7 @@ class Lab:
 
 
 def make(lab: Lab, app_dir=NETCONF, resolver=None, **env):
-    app = create_app(Settings.from_env({"APP_DIR": str(app_dir), "SITE_NAME": "dCloud San Jose",
+    app = create_app(Settings.from_env({"APP_DIR": str(app_dir), "SITE_NAME": "dCloud RTP",
                                         "ONSITE_DOMAINS": "lab", **MODELS, **env}))
     app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(lab))
     app.state.resolver = resolver
@@ -87,7 +87,9 @@ def test_tiles_say_not_connected_until_the_services_are_set_up(tmp_path):
     page = text(TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"}))).get("/status"))
     for name in ("AI Defense", "Splunk"):
         assert "dot-skip" in tile(page, name) and "Not connected" in tile(page, name)
-    assert "3 hops on-site" in page
+    assert "Mock mode" in tile(page, "Data residency")
+    app, c = make(Lab())
+    assert "3 hops on-site" in tile(text(c.get("/status")), "Data residency")
 
 
 def test_product_tiles_show_their_logo_and_models_show_nvidia_only_for_nvidia_models(tmp_path):
@@ -348,9 +350,10 @@ def summary_line(page: str) -> str:
 def test_summary_says_all_ready_and_names_services_not_connected():
     app, c = make(Lab(), **AID, **SPLUNK)
     line = summary_line(text(c.get("/status/tiles")))
-    assert line.startswith("All systems ready Checked ") and line.endswith(" UTC")
+    assert line.startswith("Ready to build App and both models are answering. Checked ") and line.endswith(" UTC")
     app, c = make(Lab())
-    assert summary_line(text(c.get("/status/tiles"))).startswith("All systems ready Not connected: AI Defense, Splunk")
+    assert summary_line(text(c.get("/status/tiles"))).startswith(
+        "Ready to build App and both models are answering. Not connected: AI Defense, Splunk")
 
 
 def test_summary_counts_what_needs_attention():
@@ -367,7 +370,7 @@ def test_summary_counts_what_needs_attention():
 def test_summary_is_checking_until_the_first_check_then_mock_mode(tmp_path):
     c = TestClient(create_app(Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"})))
     assert summary_line(text(c.get("/status"))).startswith("Checking…")
-    assert summary_line(text(c.get("/status/tiles"))).startswith("Mock mode the app is running without models")
+    assert summary_line(text(c.get("/status/tiles"))).startswith("Mock mode The app is running without models")
 
 
 def test_tiles_and_blocked_notice_have_no_external_urls():
@@ -376,3 +379,35 @@ def test_tiles_and_blocked_notice_have_no_external_urls():
     for body in (c.get("/status").text, c.post("/s/review/run", data={"example": "0"}).text):
         urls = re.findall(r"https?://[^\s\"')]+", body)
         assert [u for u in urls if not u.startswith("http://www.w3.org/")] == []
+
+
+def route_of(page: str) -> tuple[list[tuple[str, str]], str]:
+    block = page.split('<section class="status-route')[1].split("</section>")[0]
+    hops = re.findall(r'<li class="hop hop-(\w+)">.*?<strong>([^<]+)</strong>', block, re.S)
+    note = re.sub(r"\s+", " ", block.split('<p class="route-note">')[1].split("</p>")[0]).strip()
+    return [(name, state) for state, name in hops], note
+
+
+def test_route_strip_colors_each_hop_by_its_tile():
+    app, c = make(Lab(), **AID, **SPLUNK)
+    c.get("/api/checks")
+    hops, note = route_of(text(c.get("/status/tiles")))
+    assert [n for n, _ in hops] == ["Your browser", "Your app", "AI Defense", "Models", "Splunk"]
+    assert note == "Every hop after your browser is inside dCloud RTP."
+    app, c = make(Lab())
+    hops, _ = route_of(text(c.get("/status")))
+    assert dict(hops)["AI Defense"] == "skip" and dict(hops)["Splunk"] == "skip"
+
+
+def test_route_strip_says_when_a_hop_is_not_on_site():
+    app, c = make(Lab(), LLM_FAST_URL="https://8.8.4.4/v1", resolver=where())
+    _, note = route_of(text(c.get("/status/tiles")))
+    assert note == "Not every hop after your browser is shown to be inside dCloud RTP. See Security."
+
+
+def test_route_note_names_a_red_hop_even_when_everything_is_on_site():
+    app, c = make(Lab(aid_health=503), **AID)
+    c.post("/s/review/run", data={"example": "0"})
+    hops, note = route_of(text(c.get("/status/tiles")))
+    assert dict(hops)["AI Defense"] == "fail"
+    assert note == "Every hop after your browser is inside dCloud RTP. Needs attention: AI Defense."

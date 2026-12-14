@@ -26,7 +26,8 @@ from .llm import ModelError, complete_text
 from .pin import tree_hash
 from .runner import Blocked, RunError, RunResult, Runtime, load_runtime, run_screen
 from .screens import ScreenError
-from .status import ASKS, LOAD_PROMPT, LOAD_REQUESTS, Stats, chips, summary, tile_groups, tiles
+from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, Stats, all_nvidia, chips, intro, route, summary,
+                     tile_groups, tiles)
 
 HERE = Path(__file__).parent
 LOGO_DIR = HERE / "static" / "vendor" / "logos"
@@ -118,6 +119,8 @@ def create_app(settings: Settings) -> FastAPI:
     templates.env.globals["static_url"] = static_url
     templates.env.globals["tile_groups"] = tile_groups
     templates.env.globals["status_summary"] = lambda all_tiles: summary(all_tiles, settings.mock)
+    templates.env.globals["status_route"] = lambda all_tiles: route(all_tiles, site, settings.mock,
+                                                                    all_nvidia(settings))
 
     def http_client(verify: bool = True) -> httpx.AsyncClient:
         """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed collector."""
@@ -144,7 +147,7 @@ def create_app(settings: Settings) -> FastAPI:
         known = {name: result for name, (result, _) in last_health.items()}
         return templates.TemplateResponse(request, "status.html", page_context(
             on_status=True, tiles=tiles(settings, site, stats, indexes, known, await endpoints()), asks=ASKS,
-            load_requests=LOAD_REQUESTS))
+            load_requests=LOAD_REQUESTS, intro=intro(settings, site)))
 
     async def screen_chips(screen):
         return chips(screen, settings, site, stats, indexes.get(screen.name) if screen.knowledge else None,

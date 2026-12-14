@@ -338,7 +338,8 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 .summary-skip { border-left-color: var(--muted); }
 .summary-detail { color: var(--muted); }
 .summary-time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.tile-groups > .tile-group { flex: var(--n) 1 calc(var(--n) * 190px); min-width: 0; }
+/* About 210 px a tile before two sections share a row, so tile names fit on one line */
+.tile-groups > .tile-group { flex: var(--n) 1 calc(var(--n) * 210px); min-width: 0; container-type: inline-size; }
 .tile-group {
   --group: var(--muted);
   padding: 14px 16px 16px;
@@ -364,6 +365,9 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 }
 .group-label::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--group); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+/* Four tiles go four across or two by two, never three and one alone */
+@container (max-width: 900px) { .group-security .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 400px) { .group-security .tiles { grid-template-columns: 1fr; } }
 .tile {
   display: flex;
   flex-direction: column;
@@ -373,7 +377,10 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
   border-radius: var(--radius);
   background: var(--panel);
 }
-.tile-head { display: flex; align-items: center; gap: 10px; }
+.tile { position: relative; }
+/* The (i) sits in the tile's corner so the name gets the width */
+.tile-head { display: flex; align-items: center; gap: 10px; padding-right: 18px; }
+.tile-head .info { position: absolute; top: 8px; right: 8px; }
 .tile-icon { display: grid; color: var(--muted); }
 .tile-logo {
   display: grid;
@@ -460,4 +467,38 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
   .cite { max-width: none; margin-left: 26px; }
   .check-detail { grid-column: 2 / -1; }
   .lab-user { font-size: 14px; }
+}
+
+/* Status page heading: what the platform is, above the summary line */
+.status-head h1 { margin: 0 0 4px; font-size: 26px; }
+.status-head .lede { margin: 0; max-width: 72ch; text-wrap: balance; }
+.status-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.status-jump { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; font-weight: 700; }
+.status-jump a { color: var(--brand); text-decoration: none; }
+.status-jump a:hover { text-decoration: underline; }
+
+/* The path a run takes: one hop per service, colored by its tile */
+.status-route {
+  flex: 1 0 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.hops { display: flex; flex-wrap: wrap; gap: 8px 0; margin: 0; padding: 0; list-style: none; }
+.hop { display: flex; align-items: center; gap: 8px; }
+.hop + .hop::before { content: "→"; margin: 0 12px; color: var(--muted); }
+.hop .dot { align-self: center; }
+.hop-text { display: flex; flex-direction: column; line-height: 1.3; }
+.hop-text strong { font-size: 14px; }
+.hop-text span { color: var(--muted); font-size: 12.5px; }
+.hop-skip strong { color: var(--muted); }
+.hop-fail strong { color: var(--fail); }
+.route-note { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.route-ok .route-note { color: var(--ok); font-weight: 700; }
+.route-fail .route-note { color: var(--fail); font-weight: 700; }
+@media (max-width: 640px) {
+  .hops { flex-direction: column; gap: 10px; }
+  .hop + .hop::before { content: none; }
+  .status-jump { font-size: 14px; }
 }
