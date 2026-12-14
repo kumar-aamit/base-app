@@ -62,7 +62,7 @@ class Lab:
 
 
 def make(lab: Lab, app_dir=NETCONF, resolver=None, **env):
-    app = create_app(Settings.from_env({"APP_DIR": str(app_dir), "SITE_NAME": "dCloud RTP",
+    app = create_app(Settings.from_env({"APP_DIR": str(app_dir), "SITE_NAME": "dCloud lab",
                                         "ONSITE_DOMAINS": "lab", **MODELS, **env}))
     app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(lab))
     app.state.resolver = resolver
@@ -393,7 +393,7 @@ def test_route_strip_colors_each_hop_by_its_tile():
     c.get("/api/checks")
     hops, note = route_of(text(c.get("/status/tiles")))
     assert [n for n, _ in hops] == ["Your browser", "Your app", "AI Defense", "Models", "Splunk"]
-    assert note == "Every hop after your browser is inside dCloud RTP."
+    assert note == "Every hop after your browser is inside dCloud lab."
     app, c = make(Lab())
     hops, _ = route_of(text(c.get("/status")))
     assert dict(hops)["AI Defense"] == "skip" and dict(hops)["Splunk"] == "skip"
@@ -402,7 +402,7 @@ def test_route_strip_colors_each_hop_by_its_tile():
 def test_route_strip_says_when_a_hop_is_not_on_site():
     app, c = make(Lab(), LLM_FAST_URL="https://8.8.4.4/v1", resolver=where())
     _, note = route_of(text(c.get("/status/tiles")))
-    assert note == "Not every hop after your browser is shown to be inside dCloud RTP. See Security."
+    assert note == "Not every hop after your browser is shown to be inside dCloud lab. See Security."
 
 
 def test_route_note_names_a_red_hop_even_when_everything_is_on_site():
@@ -410,4 +410,4 @@ def test_route_note_names_a_red_hop_even_when_everything_is_on_site():
     c.post("/s/review/run", data={"example": "0"})
     hops, note = route_of(text(c.get("/status/tiles")))
     assert dict(hops)["AI Defense"] == "fail"
-    assert note == "Every hop after your browser is inside dCloud RTP. Needs attention: AI Defense."
+    assert note == "Every hop after your browser is inside dCloud lab. Needs attention: AI Defense."

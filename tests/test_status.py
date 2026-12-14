@@ -16,7 +16,7 @@ NETCONF = ROOT / "examples" / "netconf-guard" / "app"
 
 
 def client(app_dir, **env):
-    settings = Settings.from_env({"APP_DIR": str(app_dir), "LLM_MOCK": "1", "SITE_NAME": "dCloud RTP", **env})
+    settings = Settings.from_env({"APP_DIR": str(app_dir), "LLM_MOCK": "1", "SITE_NAME": "dCloud lab", **env})
     return TestClient(create_app(settings))
 
 
@@ -203,7 +203,7 @@ def test_status_page_has_one_heading_and_says_what_the_platform_is(tmp_path):
     page = text(client(tmp_path).get("/status"))
     assert re.findall(r"<h1[^>]*>([^<]+)</h1>", page) == ["System status"]
     intro = page.split('<p class="lede status-intro">')[1].split("</p>")[0]
-    assert "the agentic harness" in intro and "OpenClaw" not in intro and "dCloud RTP" in intro
+    assert "the agentic harness" in intro and "OpenClaw" not in intro and "dCloud lab" in intro
     assert "no model is called" in intro and "GPUs" not in intro
     assert "AI Defense" not in intro and "Splunk" not in intro
 

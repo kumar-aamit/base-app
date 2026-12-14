@@ -6,7 +6,7 @@ from baseapp.config import Settings
 def test_defaults():
     s = Settings.from_env({})
     assert s.app_dir == Path("/opt/app-root/app")
-    assert s.port == 8742 and s.commit == "dev" and s.site_name == "dCloud RTP"
+    assert s.port == 8742 and s.commit == "dev" and s.site_name == "dCloud lab"
     assert s.mock is False and s.api_key is None
     assert not s.fast.configured and not s.smart.configured
 
