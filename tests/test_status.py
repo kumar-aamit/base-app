@@ -199,33 +199,33 @@ def test_mock_mode_greys_the_tiles_no_model_call_backs_up(tmp_path):
     assert "0 external calls" not in page and "In-region" not in page and "dedicated GPUs" not in page
 
 
+INTRO = ("Describe what you need and the agentic harness builds the app. It runs in dCloud lab on NVIDIA models "
+         "and dedicated GPUs, with Cisco AI Defense checking prompts and answers and Splunk Observability "
+         "watching the agentic harness.")
+
+
 def test_status_page_has_one_heading_and_says_what_the_platform_is(tmp_path):
     page = text(client(tmp_path).get("/status"))
     assert re.findall(r"<h1[^>]*>([^<]+)</h1>", page) == ["System status"]
-    intro = page.split('<p class="lede status-intro">')[1].split("</p>")[0]
-    assert "the agentic harness" in intro and "OpenClaw" not in intro and "dCloud lab" in intro
-    assert "no model is called" in intro and "GPUs" not in intro
-    assert "AI Defense" not in intro and "Splunk" not in intro
+    assert page.split('<p class="lede status-intro">')[1].split("</p>")[0] == INTRO
 
 
-def test_intro_names_nvidia_and_the_services_only_when_they_are_there(tmp_path):
+def test_intro_is_the_same_line_whatever_is_set_up(tmp_path):
     from baseapp.status import intro
     plain = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_FAST_MODEL": "m", "LLM_SMART_MODEL": "n"})
-    assert "NVIDIA" not in intro(plain, "lab")
     full = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_FAST_MODEL": "nvidia/a", "LLM_SMART_MODEL": "nvidia/b",
-                              "AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k",
-                              "SPLUNK_REALM": "us1"})
-    text_ = intro(full, "lab")
-    assert text_ == ("Describe what you need and the agentic harness builds the app. It runs in lab on NVIDIA models "
-                     "and dedicated GPUs, with Cisco AI Defense checking prompts and answers and Splunk "
-                     "Observability watching the agentic harness.")
-    assert intro(plain, "lab").endswith("on the lab's own models and dedicated GPUs.")
+                              "AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k", "SPLUNK_REALM": "us1"})
+    mock = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_MOCK": "1"})
+    assert intro("dCloud lab") == INTRO
+    assert {intro("lab") for _ in (plain, full, mock)} == {INTRO.replace("dCloud lab", "lab")}
+    page = text(client(tmp_path, LLM_FAST_MODEL="m", SITE_NAME="RTP lab").get("/status"))
+    assert INTRO.replace("dCloud lab", "RTP lab") in page
 
 
 def test_intro_and_route_agree_on_nvidia_when_only_one_model_is_set(tmp_path):
-    from baseapp.status import all_nvidia, intro
+    from baseapp.status import all_nvidia
     one = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_SMART_MODEL": "nvidia/b"})
-    assert all_nvidia(one) and "NVIDIA models" in intro(one, "lab")
+    assert all_nvidia(one)
     page = text(client(tmp_path, LLM_SMART_MODEL="nvidia/b").get("/status"))
     assert "<strong>NVIDIA models</strong>" in page.split('<section class="status-route')[1]
     assert not all_nvidia(Settings.from_env({"APP_DIR": str(tmp_path)}))
