@@ -256,18 +256,12 @@ def all_nvidia(settings: Settings) -> bool:
     return bool(models) and all(m.lower().startswith("nvidia/") for m in models)
 
 
-def intro(settings: Settings, site: str) -> str:
-    """The line under the status page heading. AI Defense is skipped while unhealthy and
-    mock mode calls no model, so it claims nothing a tile could contradict."""
-    lead = "Describe what you need and the agentic harness builds the app. "
-    if settings.mock:
-        return lead + f"It runs in {site}; mock mode is on, so no model is called."
-    vendor = "NVIDIA models" if all_nvidia(settings) else "the lab's own models"
-    added = [text for on, text in ((settings.aidefense.configured, "Cisco AI Defense checking prompts and answers"),
-                                   (settings.o11y.configured, "Splunk Observability watching the agentic harness"))
-             if on]
-    return (lead + f"It runs in {site} on {vendor} and dedicated GPUs"
-            + (f", with {' and '.join(added)}" if added else "") + ".")
+def intro(site: str) -> str:
+    """The line under the status page heading: what the platform is, the same whatever is set up.
+    The tiles show what is set up and working."""
+    return ("Describe what you need and the agentic harness builds the app. "
+            f"It runs in {site} on NVIDIA models and dedicated GPUs, with Cisco AI Defense checking prompts and "
+            "answers and Splunk Observability watching the agentic harness.")
 
 
 def tiles(settings: Settings, site: str, stats: Stats, indexes: dict[str, KnowledgeIndex],

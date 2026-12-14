@@ -150,7 +150,7 @@ def create_app(settings: Settings) -> FastAPI:
         known = {name: result for name, (result, _) in last_health.items()}
         return templates.TemplateResponse(request, "status.html", page_context(
             on_status=True, tiles=tiles(settings, site, stats, indexes, known, await endpoints(), off(request)),
-            asks=ASKS, load_requests=LOAD_REQUESTS, intro=intro(settings, site)))
+            asks=ASKS, load_requests=LOAD_REQUESTS, intro=intro(site)))
 
     async def screen_chips(screen, switched: frozenset[str]):
         return chips(screen, settings, site, stats, indexes.get(screen.name) if screen.knowledge else None,
