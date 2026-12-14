@@ -428,6 +428,7 @@ def test_switching_ai_defense_off_skips_it_and_says_why():
     assert r.status_code == 200 and "baseapp_off=aidefense" in r.headers["set-cookie"]
     assert "samesite=lax" in r.headers["set-cookie"].lower() and "Path=/" in r.headers["set-cookie"]
     assert "Off" in tile(text(r), "AI Defense") and 'aria-checked="false"' in tile(text(r), "AI Defense")
+    assert 'id="switch-aidefense"' in tile(text(r), "AI Defense")
     frag = text(c.post("/s/review/run", data={"example": "0"}))
     assert lab.inspections() == [] and "Not checked by AI Defense: switched off on System status" in frag
     page = text(c.get("/s/review"))
@@ -451,6 +452,7 @@ def test_splunk_off_sends_and_counts_nothing_even_for_blocked_runs():
     switch(c, "splunk", False)
     c.post("/s/review/run", data={"example": "0"})
     c.post("/s/review/run", data={"example": "0"})
+    assert "notice-fail" in c.post("/s/review/run", data={}).text
     assert len(lab.inspections()) == 2
     assert [r for r in lab.to("splunk.lab") if not r.url.path.endswith("/health")] == []
     s = app.state.stats
@@ -459,9 +461,20 @@ def test_splunk_off_sends_and_counts_nothing_even_for_blocked_runs():
 
 def test_switch_route_refuses_plain_posts_and_unknown_services():
     app, c = make(Lab(), **AID)
-    assert c.post("/status/services/aidefense", data={"on": "0"}).status_code == 403
-    assert switch(c, "models", False).status_code == 404
-    assert "baseapp_off" not in c.cookies
+    switch(c, "aidefense", False)
+    plain = c.post("/status/services/aidefense", data={"on": "1"})
+    unknown = switch(c, "models", True)
+    assert (plain.status_code, unknown.status_code) == (403, 404)
+    assert "set-cookie" not in plain.headers and "set-cookie" not in unknown.headers
+    assert c.cookies["baseapp_off"] == "aidefense"
+
+
+def test_a_switched_off_service_that_is_down_does_not_turn_the_header_dot_amber():
+    app, c = make(Lab(aid_health=503), **AID)
+    dot = lambda: c.get("/api/checks?view=dot", headers={"hx-request": "true"}).text
+    assert "dot-fail" in dot()
+    switch(c, "aidefense", False)
+    assert "dot-ok" in dot()
 
 
 def test_switching_both_back_on_clears_the_cookie():

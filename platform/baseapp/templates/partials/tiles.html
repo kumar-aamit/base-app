@@ -35,7 +35,7 @@
         <span class="tile-status"><span class="dot dot-{{ t.state }}" aria-hidden="true"></span>{{ t.status }}</span>
         <span class="tile-metric">{{ t.metric }}</span>
         {%- if t.switch %}
-        <button type="button" class="tile-switch" role="switch" aria-checked="{{ 'true' if t.switch == 'on' else 'false' }}"
+        <button type="button" id="switch-{{ t.id }}" class="tile-switch" role="switch" aria-checked="{{ 'true' if t.switch == 'on' else 'false' }}"
                 aria-label="{{ t.name }} for your runs" hx-post="/status/services/{{ t.id }}"
                 hx-vals='{"on": "{{ '0' if t.switch == 'on' else '1' }}"}' hx-target=".tile-groups" hx-swap="innerHTML">
           <span class="switch-track" aria-hidden="true"></span><span>Use for my runs</span>

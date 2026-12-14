@@ -26,8 +26,8 @@ from .llm import ModelError, complete_text
 from .pin import tree_hash
 from .runner import Blocked, RunError, RunResult, Runtime, load_runtime, run_screen
 from .screens import ScreenError
-from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, OFF_COOKIE, OFF_REASON, SWITCHABLE, Stats, all_nvidia, chips,
-                     intro, route, summary, switched_off, tile_groups, tiles)
+from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, OFF_COOKIE, OFF_REASON, SWITCH_NAMES, SWITCHABLE, Stats,
+                     all_nvidia, chips, intro, route, summary, switched_off, tile_groups, tiles)
 
 HERE = Path(__file__).parent
 LOGO_DIR = HERE / "static" / "vendor" / "logos"
@@ -279,7 +279,8 @@ def create_app(settings: Settings) -> FastAPI:
         rows += await all_checks()
         if request.headers.get("hx-request"):
             if request.query_params.get("view") == "dot":
-                state = "fail" if any(r.ok is False for r in rows) else "ok"
+                switched = {SWITCH_NAMES[n] for n in off(request)}
+                state = "fail" if any(r.ok is False and r.name not in switched for r in rows) else "ok"
                 return HTMLResponse(f'<span class="dot dot-{state}" aria-hidden="true"></span>')
             return templates.TemplateResponse(request, "partials/checks.html", {"rows": rows})
         return [asdict(r) for r in rows]

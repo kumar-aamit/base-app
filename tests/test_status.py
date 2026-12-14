@@ -303,6 +303,8 @@ def test_route_shows_a_switched_off_hop_as_off_and_grey(tmp_path):
     s = Settings.from_env({"APP_DIR": str(tmp_path), **SERVICES})
     hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"aidefense"})).values()), "lab", False, False).hops}
     assert (hops["AI Defense"].detail, hops["AI Defense"].state) == ("off", "skip")
+    hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"splunk"})).values()), "lab", False, False).hops}
+    assert (hops["Splunk"].detail, hops["Splunk"].state) == ("off", "skip")
 
 
 def test_chip_shows_ai_defense_off_only_when_switched_off(tmp_path):

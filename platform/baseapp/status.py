@@ -133,6 +133,7 @@ class Tile:
 
 OFF_COOKIE = "baseapp_off"
 SWITCHABLE = ("aidefense", "splunk")
+SWITCH_NAMES = {"aidefense": "AI Defense", "splunk": "Splunk"}
 OFF_REASON = "switched off on System status"
 SWITCH_NOTE = " The switch turns it off for your own screen runs in this browser."
 
@@ -380,7 +381,8 @@ def route(all_tiles: list[Tile], site: str, mock: bool, nvidia: bool) -> Route:
         Hop("Your app", "container on Kubernetes", worst("app")),
         Hop("AI Defense", by_id["aidefense"].status.lower() if "aidefense" in by_id else "", worst("aidefense")),
         Hop("NVIDIA models" if nvidia else "Models", "fast and smart, on GPUs", worst("fast", "smart")),
-        Hop("Splunk", "timings and counts only", worst("splunk")),
+        Hop("Splunk", "off" if "splunk" in by_id and by_id["splunk"].status == "Off" else "timings and counts only",
+            worst("splunk")),
     ]
     if mock:
         return Route(hops, "Mock mode: no hop after your app is called.", "skip")
