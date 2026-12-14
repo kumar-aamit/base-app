@@ -429,6 +429,7 @@ def test_switching_ai_defense_off_skips_it_and_says_why():
     assert "samesite=lax" in r.headers["set-cookie"].lower() and "Path=/" in r.headers["set-cookie"]
     assert "Off" in tile(text(r), "AI Defense") and 'aria-checked="false"' in tile(text(r), "AI Defense")
     assert 'id="switch-aidefense"' in tile(text(r), "AI Defense")
+    assert 'aria-label="Use for my runs: AI Defense"' in tile(text(r), "AI Defense")  # starts with the visible label
     frag = text(c.post("/s/review/run", data={"example": "0"}))
     assert lab.inspections() == [] and "Not checked by AI Defense: switched off on System status" in frag
     page = text(c.get("/s/review"))
