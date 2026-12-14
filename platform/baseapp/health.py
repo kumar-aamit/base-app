@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from .config import AIDefense, ModelEndpoint, Settings, Splunk
+from .config import AIDefense, ModelEndpoint, O11y, Settings
 
 
 @dataclass(frozen=True)
@@ -63,9 +63,9 @@ async def check_aidefense(svc: AIDefense, client: httpx.AsyncClient, timeout: fl
     return await _probe("AI Defense", client, svc.url, lambda code: code < 500, timeout)
 
 
-async def check_splunk(svc: Splunk, client: httpx.AsyncClient, timeout: float = 3.0) -> CheckResult:
-    """The HTTP Event Collector's health endpoint, which needs no token."""
-    return await _probe("Splunk", client, f"{svc.url}/services/collector/health", lambda code: code == 200, timeout)
+async def check_o11y(svc: O11y, client: httpx.AsyncClient, timeout: float = 3.0) -> CheckResult:
+    """The realm's ingest health endpoint, which needs no token and records nothing."""
+    return await _probe("Splunk Observability", client, svc.health_url, lambda code: code == 200, timeout)
 
 
 async def run_checks(settings: Settings, client: httpx.AsyncClient) -> list[CheckResult]:

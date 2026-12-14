@@ -34,7 +34,7 @@ def test_status_page_has_twelve_tiles_with_meanings_and_no_header_badge(tmp_path
     page = text(client(tmp_path).get("/status"))
     names = re.findall(r'<span class="tile-name">([^<]+)</span>', page)
     assert names == ["App", "Knowledge", "Fast model", "Smart model", "Model version", "AI Defense", "App air-gapped",
-                     "Private data", "Data residency", "Splunk", "Token cost", "Under load"]
+                     "Private data", "Data residency", "Splunk Observability", "Token cost", "Under load"]
     assert page.count('role="tooltip"') == 12
     labels = re.findall(r'<h2 class="group-label" id="group-\w+">([^<]+)</h2>', page)
     assert labels == ["App", "Models", "Security", "Observability", "Try it"]
@@ -214,11 +214,11 @@ def test_intro_names_nvidia_and_the_services_only_when_they_are_there(tmp_path):
     assert "NVIDIA" not in intro(plain, "lab")
     full = Settings.from_env({"APP_DIR": str(tmp_path), "LLM_FAST_MODEL": "nvidia/a", "LLM_SMART_MODEL": "nvidia/b",
                               "AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k",
-                              "SPLUNK_HEC_URL": "https://splunk.lab", "SPLUNK_HEC_TOKEN": "t"})
+                              "SPLUNK_REALM": "us1"})
     text_ = intro(full, "lab")
     assert text_ == ("Describe what you need and the agentic harness builds the app. It runs in lab on NVIDIA models "
-                     "and dedicated GPUs, with Cisco AI Defense checking prompts and answers and Splunk recording "
-                     "run timings.")
+                     "and dedicated GPUs, with Cisco AI Defense checking prompts and answers and Splunk "
+                     "Observability watching the agentic harness.")
     assert intro(plain, "lab").endswith("on the lab's own models and dedicated GPUs.")
 
 
@@ -250,13 +250,12 @@ def test_route_strip_in_mock_mode_says_nothing_was_called(tmp_path):
     assert "NVIDIA models" in block and "Mock mode: no hop after your app is called." in block
 
 
-SERVICES = {"AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k",
-            "SPLUNK_HEC_URL": "https://splunk.lab", "SPLUNK_HEC_TOKEN": "t"}
+SERVICES = {"AIDEFENSE_URL": "https://aid.lab", "AIDEFENSE_API_KEY": "k", "SPLUNK_REALM": "us1"}
 
 
 def checks(aid_ok=True):
     from baseapp.health import CheckResult
-    ok = {n: CheckResult(n, True, "reachable", 1) for n in ("Fast model", "Smart model", "AI Defense", "Splunk")}
+    ok = {n: CheckResult(n, True, "reachable", 1) for n in ("Fast model", "Smart model", "AI Defense", "Splunk Observability")}
     return ok if aid_ok else {**ok, "AI Defense": CheckResult("AI Defense", False, "HTTP 503", None)}
 
 
@@ -269,7 +268,7 @@ def test_switched_off_reads_only_known_services():
     from baseapp.status import switched_off
     assert switched_off(None) == frozenset()
     assert switched_off("") == frozenset()
-    assert switched_off(" aidefense . bogus.splunk.") == {"aidefense", "splunk"}
+    assert switched_off(" aidefense . bogus.splunk.") == {"aidefense"}
 
 
 def test_a_switched_off_service_tile_says_off_and_keeps_its_switch(tmp_path):
@@ -277,17 +276,16 @@ def test_a_switched_off_service_tile_says_off_and_keeps_its_switch(tmp_path):
     t = by_id(s, off=frozenset({"aidefense"}))
     aid = t["aidefense"]
     assert (aid.status, aid.metric, aid.state, aid.switch) == ("Off", "switched off in this browser", "skip", "off")
-    assert t["splunk"].switch == "on" and t["splunk"].status == "Streaming"
+    assert t["o11y"].switch == "" and t["o11y"].status == "Reachable"
     assert by_id(s, off=frozenset({"aidefense"}), aid_ok=False)["aidefense"].status == "Off"
     assert by_id(s, aid_ok=False)["aidefense"].status == "Bypassed"
-    assert by_id(s, off=frozenset({"splunk"}))["splunk"].status == "Off"
 
 
 def test_no_switch_when_not_set_up_or_in_mock_mode(tmp_path):
     for env in ({}, {**SERVICES, "LLM_MOCK": "1"}):
-        t = by_id(Settings.from_env({"APP_DIR": str(tmp_path), **env}), off=frozenset({"aidefense", "splunk"}))
-        assert t["aidefense"].switch == t["splunk"].switch == ""
-        assert t["aidefense"].status != "Off" and t["splunk"].status != "Off"
+        t = by_id(Settings.from_env({"APP_DIR": str(tmp_path), **env}), off=frozenset({"aidefense"}))
+        assert t["aidefense"].switch == t["o11y"].switch == ""
+        assert t["aidefense"].status != "Off"
 
 
 def test_summary_names_switched_off_services_without_asking_for_attention(tmp_path):
@@ -303,8 +301,7 @@ def test_route_shows_a_switched_off_hop_as_off_and_grey(tmp_path):
     s = Settings.from_env({"APP_DIR": str(tmp_path), **SERVICES})
     hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"aidefense"})).values()), "lab", False, False).hops}
     assert (hops["AI Defense"].detail, hops["AI Defense"].state) == ("off", "skip")
-    hops = {h.name: h for h in route(list(by_id(s, off=frozenset({"splunk"})).values()), "lab", False, False).hops}
-    assert (hops["Splunk"].detail, hops["Splunk"].state) == ("off", "skip")
+    assert "Splunk" not in hops and "Splunk Observability" not in hops
 
 
 def test_chip_shows_ai_defense_off_only_when_switched_off(tmp_path):
