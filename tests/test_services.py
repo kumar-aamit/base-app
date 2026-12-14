@@ -303,6 +303,14 @@ def test_endpoints_are_on_site_by_cluster_name_private_address_allowlist_or_dns(
     assert asyncio.run(locate(mock, where())) == []
 
 
+def test_shared_address_space_counts_as_on_site():
+    from baseapp.services import locate
+    s = Settings.from_env({"LLM_FAST_URL": "https://nim.apps.lab.example/v1", "LLM_FAST_MODEL": "m",
+                           "LLM_SMART_URL": "https://100.64.10.20/v1", "LLM_SMART_MODEL": "m"})
+    found = asyncio.run(locate(s, where(**{"nim.apps.lab.example": ["100.65.0.53"]})))
+    assert [(e.onsite, e.why) for e in found] == [(True, "resolves to a private address"), (True, "private address")]
+
+
 def test_public_or_unresolvable_endpoints_are_flagged():
     from baseapp.services import locate
     s = Settings.from_env({"LLM_FAST_URL": "https://api.models.example/v1", "LLM_FAST_MODEL": "m",

@@ -95,8 +95,8 @@ async def resolve(host: str, timeout: float = 2.0) -> list[str]:
 
 
 def _private(address: str) -> bool:
-    ip = ipaddress.ip_address(address.split("%", 1)[0])
-    return ip.is_private or ip.is_loopback or ip.is_link_local
+    """Not routable on the internet. is_private alone misses shared address space, 100.64.0.0/10."""
+    return not ipaddress.ip_address(address.split("%", 1)[0]).is_global
 
 
 async def _where(host: str, domains: tuple[str, ...], resolver: Resolver) -> tuple[bool, str]:
