@@ -1,13 +1,14 @@
 import asyncio
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,20 +16,25 @@ from markupsafe import Markup
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile
 
-from . import __version__
+from . import __version__, services
 from .appspec import ICON_DIR, AppSpec, AppSpecError, load_app_spec
 from .config import Settings
 from .files import extract_text
-from .health import CheckResult, run_checks
+from .health import CheckResult, check_aidefense, check_splunk, run_checks
 from .hookrunner import HookError
 from .llm import ModelError, complete_text
 from .pin import tree_hash
-from .runner import RunError, RunResult, Runtime, load_runtime, run_screen
+from .runner import Blocked, RunError, RunResult, Runtime, load_runtime, run_screen
 from .screens import ScreenError
-from .status import ASKS, LOAD_PROMPT, LOAD_REQUESTS, Stats, chips, tiles
+from .status import (ASKS, LOAD_PROMPT, LOAD_REQUESTS, Stats, all_nvidia, chips, intro, route, summary,
+                     tile_groups, tiles)
 
 HERE = Path(__file__).parent
+LOGO_DIR = HERE / "static" / "vendor" / "logos"
+# Simple Icons centre wide wordmarks in a 24 x 24 box; crop to the drawn area so they fill a badge.
+LOGO_VIEWBOX = {"cisco": "0 5.67 24 12.65", "splunk": "0 8.44 24 7.12", "nvidia": "0 4.06 24 15.87"}
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+HEALTH_TTL = 30.0  # seconds a platform service's health result is reused before it is checked again
 log = logging.getLogger("baseapp")
 
 
@@ -41,6 +47,20 @@ def _icon_svg(name: str) -> str:
 
 def icon(name: str) -> Markup:
     return Markup(_icon_svg(name))
+
+
+@lru_cache(maxsize=None)
+def _logo_svg(name: str) -> str:
+    svg = (LOGO_DIR / f"{name}.svg").read_text(encoding="utf-8")
+    svg = re.sub(r"<title>.*?</title>", "", svg, flags=re.S)
+    if name in LOGO_VIEWBOX:
+        svg = svg.replace('viewBox="0 0 24 24"', f'viewBox="{LOGO_VIEWBOX[name]}"', 1)
+    return svg.replace('role="img"', 'class="logo" aria-hidden="true" fill="currentColor"', 1)
+
+
+def logo(name: str) -> Markup:
+    """A product logo; the tile or label beside it carries the name, so the logo is hidden from screen readers."""
+    return Markup(_logo_svg(name))
 
 
 @lru_cache(maxsize=1)
@@ -86,20 +106,28 @@ def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
-        client = getattr(app.state, "http", None)
-        if client is not None:
-            await client.aclose()
+        for attr in ("http", "http_insecure"):
+            client = getattr(app.state, attr, None)
+            if client is not None:
+                await client.aclose()
 
     app = FastAPI(title=spec.name, version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals["icon"] = icon
+    templates.env.globals["logo"] = logo
     templates.env.globals["static_url"] = static_url
+    templates.env.globals["tile_groups"] = tile_groups
+    templates.env.globals["status_summary"] = lambda all_tiles: summary(all_tiles, settings.mock)
+    templates.env.globals["status_route"] = lambda all_tiles: route(all_tiles, site, settings.mock,
+                                                                    all_nvidia(settings))
 
-    def http_client() -> httpx.AsyncClient:
-        if getattr(app.state, "http", None) is None:
-            app.state.http = httpx.AsyncClient()
-        return app.state.http
+    def http_client(verify: bool = True) -> httpx.AsyncClient:
+        """verify=False only for an on-site service whose *_INSECURE_TLS is 1, such as a self-signed collector."""
+        attr = "http" if verify else "http_insecure"
+        if getattr(app.state, attr, None) is None:
+            setattr(app.state, attr, httpx.AsyncClient(verify=verify))
+        return getattr(app.state, attr)
 
     stats = Stats()
     app.state.stats = stats
@@ -109,17 +137,100 @@ def create_app(settings: Settings) -> FastAPI:
         screens = list(rt.screens.values()) if rt else []
         return {"spec": spec, "site": site, "config_error": config_error, "commit": settings.commit,
                 "version": settings.version, "deployed": stats.deployed, "platform_version": __version__,
-                "screens": screens, "lab_user": settings.lab_user, **extra}
+                "screens": screens, "lab_user": settings.lab_user,
+                "aidefense": settings.aidefense.configured and not settings.mock, **extra}
 
-    def status_page(request: Request):
+    async def endpoints() -> list[services.Endpoint]:
+        return await services.locate(settings, getattr(app.state, "resolver", None) or services.resolve)
+
+    async def status_page(request: Request):
+        known = {name: result for name, (result, _) in last_health.items()}
         return templates.TemplateResponse(request, "status.html", page_context(
-            on_status=True, tiles=tiles(settings, site, stats, indexes), asks=ASKS, load_requests=LOAD_REQUESTS))
+            on_status=True, tiles=tiles(settings, site, stats, indexes, known, await endpoints()), asks=ASKS,
+            load_requests=LOAD_REQUESTS, intro=intro(settings, site)))
 
-    def screen_chips(screen):
-        return chips(screen, settings, site, stats, indexes.get(screen.name) if screen.knowledge else None)
+    async def screen_chips(screen):
+        return chips(screen, settings, site, stats, indexes.get(screen.name) if screen.knowledge else None,
+                     await endpoints())
+
+    last_health: dict[str, tuple[CheckResult, float]] = {}
+    service_checks = {
+        "AI Defense": lambda: check_aidefense(settings.aidefense, http_client(settings.aidefense.verify_tls)),
+        "Splunk": lambda: check_splunk(settings.splunk, http_client(settings.splunk.verify_tls)),
+    }
+
+    def service_on(name: str) -> bool:
+        svc = settings.aidefense if name == "AI Defense" else settings.splunk
+        return svc.configured and not settings.mock
+
+    def mark(name: str, ok: bool, detail: str) -> None:
+        last_health[name] = (CheckResult(name, ok, detail, None), time.monotonic())
+
+    async def service_health(name: str) -> CheckResult:
+        """The service's last health result, checked again once it is older than HEALTH_TTL seconds."""
+        cached = last_health.get(name)
+        ttl = getattr(app.state, "health_ttl", HEALTH_TTL)
+        if cached is None or time.monotonic() - cached[1] >= ttl:
+            last_health[name] = (await service_checks[name](), time.monotonic())
+        return last_health[name][0]
+
+    async def all_checks() -> list[CheckResult]:
+        rows = await run_checks(settings, http_client())
+        names = [n for n in service_checks if service_on(n)]
+        return rows + list(await asyncio.gather(*(service_health(n) for n in names)))
 
     async def model_checks() -> dict[str, CheckResult]:
-        return {r.name: r for r in await run_checks(settings, http_client())}
+        return {r.name: r for r in await all_checks()}
+
+    async def send_event(event: dict) -> None:
+        if not (await service_health("Splunk")).ok:
+            stats.record_event("skipped")
+            return
+        try:
+            await services.send_event(http_client(settings.splunk.verify_tls), settings.splunk, event)
+        except services.ServiceError as exc:
+            log.warning("%s", exc)
+            mark("Splunk", False, str(exc))
+            stats.record_event("failed")
+        else:
+            stats.record_event("sent")
+
+    async def run_recorded(screen, inputs: dict[str, str], example: int | None,
+                           background: BackgroundTasks) -> RunResult:
+        """One run, counted on the status page and, while Splunk is healthy, sent to it after the response.
+        AI Defense checks the run only while its health check passes."""
+        endpoint = settings.smart if screen.model == "smart" else settings.fast
+        report = partial(
+            services.run_event, app=spec.name, version=settings.version, commit=settings.commit,
+            lab_user=settings.lab_user, site=site, screen=screen.name, tier=screen.model, model=endpoint.model)
+        skip = ""
+        if service_on("AI Defense"):
+            check = await service_health("AI Defense")
+            skip = "" if check.ok else f"health check failed ({check.detail})"
+        event = None
+        try:
+            result = await run_screen(rt, screen, inputs, example, http_client(),
+                                      http_client(settings.aidefense.verify_tls), skip_aidefense=skip)
+        except Blocked as exc:
+            stats.record_inspections(exc.inspections, blocked=True)
+            event = report(outcome="blocked", inspections=exc.inspections, blocked_at=exc.stage,
+                           rules=exc.verdict.rules, event_id=exc.verdict.event_id)
+            raise
+        except RunError:
+            event = report(outcome="error")
+            raise
+        else:
+            if result.aidefense_failed:
+                mark("AI Defense", False, result.unchecked.removeprefix("answer not checked: "))
+            stats.record_run(screen.name, result.total_ms, result.tokens)
+            stats.record_inspections(result.inspections, unchecked=bool(result.unchecked))
+            event = report(outcome="answered", total_ms=result.total_ms, model_ms=result.model_ms,
+                           tokens=result.tokens, sources=len(result.sources), inspections=result.inspections,
+                           unchecked=result.unchecked)
+            return result
+        finally:
+            if event is not None and service_on("Splunk"):
+                background.add_task(send_event, event)
 
     def screen_or_404(name: str):
         if rt is None or name not in rt.screens:
@@ -159,7 +270,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/api/checks")
     async def checks(request: Request):
         rows = [CheckResult("App", True, f"running {settings.commit[:7]}", None)]
-        rows += await run_checks(settings, http_client())
+        rows += await all_checks()
         if request.headers.get("hx-request"):
             if request.query_params.get("view") == "dot":
                 state = "fail" if any(r.ok is False for r in rows) else "ok"
@@ -170,7 +281,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get("/status/tiles", response_class=HTMLResponse)
     async def status_tiles(request: Request):
         return templates.TemplateResponse(request, "partials/tiles.html", {
-            "tiles": tiles(settings, site, stats, indexes, await model_checks())})
+            "tiles": tiles(settings, site, stats, indexes, await model_checks(), await endpoints())})
 
     @app.post("/status/ask/{tier}", response_class=HTMLResponse)
     async def status_ask(request: Request, tier: str):
@@ -219,44 +330,49 @@ def create_app(settings: Settings) -> FastAPI:
     async def index(request: Request):
         if rt and rt.screens:
             return RedirectResponse(f"/s/{next(iter(rt.screens))}", status_code=303)
-        return status_page(request)
+        return await status_page(request)
 
     @app.get("/status", response_class=HTMLResponse)
     async def status(request: Request):
-        return status_page(request)
+        return await status_page(request)
 
     @app.get("/s/{name}", response_class=HTMLResponse)
     async def screen_page(request: Request, name: str):
         screen = screen_or_404(name)
         return templates.TemplateResponse(request, f"layouts/{screen.layout}.html",
-                                          page_context(screen=screen, current=name, chips=screen_chips(screen)))
+                                          page_context(screen=screen, current=name, chips=await screen_chips(screen)))
 
     @app.post("/s/{name}/run", response_class=HTMLResponse)
-    async def screen_run(request: Request, name: str):
+    async def screen_run(request: Request, name: str, background: BackgroundTasks):
         screen = screen_or_404(name)
         try:
             inputs, example = await form_inputs(request, screen)
-            result = await run_screen(rt, screen, inputs, example, http_client())
+            result = await run_recorded(screen, inputs, example, background)
+        except Blocked as exc:
+            return templates.TemplateResponse(request, "partials/blocked.html", {"b": exc})
         except RunError as exc:
             return templates.TemplateResponse(request, "partials/run_error.html", {"message": str(exc)})
-        stats.record_run(name, result.total_ms, result.tokens)
         return templates.TemplateResponse(request, "partials/answer.html", {
-            "screen": screen, "r": result, "site": site, "chips": screen_chips(screen),
+            "screen": screen, "r": result, "site": site, "chips": await screen_chips(screen),
             "cite": lambda ref: _source_label(result, ref)})
 
     @app.post("/api/screens/{name}/run")
-    async def api_run(name: str, body: RunRequest):
+    async def api_run(name: str, body: RunRequest, background: BackgroundTasks):
         screen = screen_or_404(name)
         try:
-            result = await run_screen(rt, screen, body.inputs, body.example, http_client())
+            result = await run_recorded(screen, body.inputs, body.example, background)
+        except Blocked as exc:
+            return JSONResponse({"error": str(exc), "blocked": {
+                "stage": exc.stage, "rules": list(exc.verdict.rules), "event_id": exc.verdict.event_id}},
+                status_code=422)
         except RunError as exc:
             return JSONResponse({"error": str(exc)}, status_code=422)
-        stats.record_run(name, result.total_ms, result.tokens)
         return {
             "answer": result.answer,
             "sources": [{"n": i, "source": p.source, "heading": p.heading} for i, p in enumerate(result.sources, 1)],
             "timings": {"total_ms": result.total_ms, "model_ms": result.model_ms},
             "model": result.model_name, "tier": result.tier, "mocked": result.mocked, "tokens": result.tokens,
+            "aidefense_checks": result.inspections, "aidefense_unchecked": result.unchecked,
         }
 
     return app

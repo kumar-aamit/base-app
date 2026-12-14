@@ -23,7 +23,7 @@
     <input type="hidden" name="example" value="">
     {% for field in screen.inputs %}{% include "partials/input.html" %}{% endfor %}
 
-    <p class="privacy">{{ icon("server") }} What you enter stays in {{ site }}. It goes only to the {{ screen.model }} model server on-site.</p>
+    <p class="privacy">{{ icon("server") }} What you enter stays in {{ site }}. It goes only to {% if aidefense %}AI Defense and {% endif %}the {{ screen.model }} model server on-site.</p>
     <button type="submit" class="run">Run</button>
   </form>
 

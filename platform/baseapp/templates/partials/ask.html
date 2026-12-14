@@ -1,5 +1,5 @@
 <p class="demo-answer">{{ text }}</p>
-<p class="demo-route" hx-trigger="load" hx-get="/status/tiles" hx-target=".tiles" hx-swap="innerHTML">
+<p class="demo-route" hx-trigger="load" hx-get="/status/tiles" hx-target=".tile-groups" hx-swap="innerHTML">
   {% if mocked %}
   {{ icon("circle-minus") }} Mock answer: no model was called.
   {% else %}

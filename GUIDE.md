@@ -26,8 +26,10 @@ Values in `<angle brackets>` come from your lab page.
    **Lab switch, basic config**: a progress bar and a seconds counter show while the fast model
    answers, then you get a high risk score and the issues, such as Telnet and a clear-text enable
    password, each with its fix.
-3. Click **System status** at the top right: ten status tiles. Hover or tap the (i) on any tile to
-   see what it means. The first three tell you the lab is ready:
+3. Click **System status** at the top right: a line on what the platform is, the path every run
+   takes with a live dot per hop, then twelve status tiles in four sections, App, Models,
+   Security and Observability. Hover or tap the (i) on any tile to see what it means. Three tiles
+   tell you the lab is ready:
 
    | Tile | Green means | If it is not green |
    |---|---|---|
@@ -35,9 +37,14 @@ Values in `<angle brackets>` come from your lab page.
    | Fast model | The fast tier answered | Amber **Down**: tell the lab staff |
    | Smart model | The smart tier answered | Same as above |
 
-   Grey **Mock mode** means the app is running without models, for rehearsals. The other tiles
-   show why on-site AI matters: air-gapped, private data, $0 per token, data residency, speed
-   under load and pinned model versions.
+   Grey **Mock mode** means the app is running without models, for rehearsals. Then App air-gapped,
+   Private data, Data residency, Token cost and Under load are grey too: no model was called, so
+   they have nothing to show. With models, the other tiles show why on-site AI matters: AI
+   Defense checking prompts and answers, Splunk recording runs, the app air-gapped, private data,
+   data residency, $0 per token, speed under load and pinned model versions. AI Defense and
+   Splunk show grey **Not connected** when the lab has not set them up, and amber **Bypassed** or
+   **Not sending** when their health check fails and runs go on without them. *App air-gapped*
+   covers your app only: the harness's tool calls, such as MCP servers, go out through AI Defense.
 4. Press **Ask** on both models and **Run** on *10 requests at once*: you see the answer time,
    the tokens used and the cost, $0, measured on the lab's own GPUs.
 5. The **System status** link at the top right of every screen brings you back here; its dot

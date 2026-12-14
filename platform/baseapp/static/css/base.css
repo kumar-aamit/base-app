@@ -117,6 +117,10 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 .notice-fail { border-left: 4px solid var(--fail); }
 .notice-fail > .icon { color: var(--fail); margin-top: 3px; }
 .notice code { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+.route-warn { display: inline-flex; gap: 6px; align-items: center; color: var(--fail); font-weight: 700; }
+.notice-blocked { border-left: 4px solid var(--ok); }
+.notice-blocked > .icon { color: var(--ok); margin-top: 3px; }
+.blocked-rules { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 
 .app-footer {
   display: flex;
@@ -314,7 +318,56 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
 
 /* Status page */
 .status-page { display: flex; flex-direction: column; gap: 16px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.tile-groups { display: flex; flex-wrap: wrap; gap: 16px; }
+.status-summary {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ok);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.status-summary strong { font-size: 17px; }
+.status-summary .dot { align-self: center; }
+.summary-fail { border-left-color: var(--fail); }
+.summary-fail strong { color: var(--fail); }
+.summary-skip { border-left-color: var(--muted); }
+.summary-detail { color: var(--muted); }
+.summary-time { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* About 210 px a tile before two sections share a row, so tile names fit on one line */
+.tile-groups > .tile-group { flex: var(--n) 1 calc(var(--n) * 210px); min-width: 0; container-type: inline-size; }
+.tile-group {
+  --group: var(--muted);
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.group-app { --group: #475569; }
+.group-models { --group: #4F46E5; }
+.group-security { --group: #B91C1C; }
+.group-observability { --group: #C2410C; }
+.group-try { --group: #0E7A5F; }
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--group);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.group-label::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--group); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+/* Four tiles go four across or two by two, never three and one alone */
+@container (max-width: 900px) { .group-security .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 400px) { .group-security .tiles { grid-template-columns: 1fr; } }
 .tile {
   display: flex;
   flex-direction: column;
@@ -324,8 +377,29 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
   border-radius: var(--radius);
   background: var(--panel);
 }
-.tile-head { display: flex; align-items: center; gap: 10px; }
+.tile { position: relative; }
+/* The (i) sits in the tile's corner so the name gets the width */
+.tile-head { display: flex; align-items: center; gap: 10px; padding-right: 18px; }
+.tile-head .info { position: absolute; top: 8px; right: 8px; }
 .tile-icon { display: grid; color: var(--muted); }
+.tile-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 28px;
+  height: 28px;
+  margin: -4px 0;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--logo);
+  color: #FFFFFF;
+}
+.logo-cisco { --logo: #1BA0D7; }
+.logo-cisco .logo { width: 34px; height: 18px; }
+.logo-nvidia { --logo: #76B900; }
+.logo-nvidia .logo { width: 21px; height: 14px; }
+.logo-splunk { --logo: #000000; }
+.logo-splunk .logo { width: 40px; height: 12px; }
 .tile-name { flex: 1; font-weight: 700; font-size: 15px; }
 .tile-foot { display: flex; flex-direction: column; gap: 4px; }
 .tile-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-size: 14px; font-weight: 700; white-space: nowrap; }
@@ -393,4 +467,38 @@ code { font-family: "Atkinson Hyperlegible Mono", ui-monospace, monospace; font-
   .cite { max-width: none; margin-left: 26px; }
   .check-detail { grid-column: 2 / -1; }
   .lab-user { font-size: 14px; }
+}
+
+/* Status page heading: what the platform is, above the summary line */
+.status-head h1 { margin: 0 0 4px; font-size: 26px; }
+.status-head .lede { margin: 0; max-width: 72ch; text-wrap: balance; }
+.status-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.status-jump { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 15px; font-weight: 700; }
+.status-jump a { color: var(--brand); text-decoration: none; }
+.status-jump a:hover { text-decoration: underline; }
+
+/* The path a run takes: one hop per service, colored by its tile */
+.status-route {
+  flex: 1 0 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.hops { display: flex; flex-wrap: wrap; gap: 8px 0; margin: 0; padding: 0; list-style: none; }
+.hop { display: flex; align-items: center; gap: 8px; }
+.hop + .hop::before { content: "→"; margin: 0 12px; color: var(--muted); }
+.hop .dot { align-self: center; }
+.hop-text { display: flex; flex-direction: column; line-height: 1.3; }
+.hop-text strong { font-size: 14px; }
+.hop-text span { color: var(--muted); font-size: 12.5px; }
+.hop-skip strong { color: var(--muted); }
+.hop-fail strong { color: var(--fail); }
+.route-note { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.route-ok .route-note { color: var(--ok); font-weight: 700; }
+.route-fail .route-note { color: var(--fail); font-weight: 700; }
+@media (max-width: 640px) {
+  .hops { flex-direction: column; gap: 10px; }
+  .hop + .hop::before { content: none; }
+  .status-jump { font-size: 14px; }
 }

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from .config import ModelEndpoint, Settings
+from .config import AIDefense, ModelEndpoint, Settings, Splunk
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,30 @@ async def check_model(
     if endpoint.model not in served:
         return CheckResult(name, False, f"model {endpoint.model} not served", ms)
     return CheckResult(name, True, f"{endpoint.model} answered", ms)
+
+
+async def _probe(name: str, client: httpx.AsyncClient, url: str, healthy, timeout: float) -> CheckResult:
+    start = time.perf_counter()
+    try:
+        response = await client.get(url, timeout=timeout)
+    except httpx.TimeoutException:
+        return CheckResult(name, False, f"timeout after {timeout:g} s", None)
+    except httpx.HTTPError as exc:
+        return CheckResult(name, False, f"unreachable: {type(exc).__name__}", None)
+    ms = round((time.perf_counter() - start) * 1000)
+    if not healthy(response.status_code):
+        return CheckResult(name, False, f"HTTP {response.status_code}", ms)
+    return CheckResult(name, True, "reachable", ms)
+
+
+async def check_aidefense(svc: AIDefense, client: httpx.AsyncClient, timeout: float = 3.0) -> CheckResult:
+    """Reachability only: an inspection here would add a health event to the AI Defense event log."""
+    return await _probe("AI Defense", client, svc.url, lambda code: code < 500, timeout)
+
+
+async def check_splunk(svc: Splunk, client: httpx.AsyncClient, timeout: float = 3.0) -> CheckResult:
+    """The HTTP Event Collector's health endpoint, which needs no token."""
+    return await _probe("Splunk", client, f"{svc.url}/services/collector/health", lambda code: code == 200, timeout)
 
 
 async def run_checks(settings: Settings, client: httpx.AsyncClient) -> list[CheckResult]:

@@ -1,17 +1,42 @@
-{% for t in tiles %}
-<div class="tile tile-{{ t.state }}">
-  <div class="tile-head">
-    <span class="tile-icon">{{ icon(t.icon) }}</span>
-    <span class="tile-name">{{ t.name }}</span>
-    <span class="info">
-      <button type="button" class="info-button" aria-label="What does {{ t.name }} mean?"
-              aria-describedby="tip-{{ t.id }}">{{ icon("info") }}</button>
-      <span class="tip" role="tooltip" id="tip-{{ t.id }}">{{ t.meaning }}</span>
-    </span>
-  </div>
-  <div class="tile-foot">
-    <span class="tile-status"><span class="dot dot-{{ t.state }}" aria-hidden="true"></span>{{ t.status }}</span>
-    <span class="tile-metric">{{ t.metric }}</span>
-  </div>
+{% set s = status_summary(tiles) %}
+<div class="status-summary summary-{{ s.state }}" role="status">
+  <span class="dot dot-{{ s.state }}" aria-hidden="true"></span>
+  <strong>{{ s.title }}</strong>
+  {%- if s.detail %}<span class="summary-detail">{{ s.detail }}</span>{% endif %}
+  <span class="summary-time">Checked {{ s.checked }}</span>
 </div>
+{% set r = status_route(tiles) %}
+<section class="status-route route-{{ r.state }}" aria-label="The path a run takes">
+  <ol class="hops">
+    {% for h in r.hops %}
+    <li class="hop hop-{{ h.state }}"><span class="dot dot-{{ h.state }}" aria-hidden="true"></span>
+      <span class="hop-text"><strong>{{ h.name }}</strong><span>{{ h.detail }}</span></span></li>
+    {% endfor %}
+  </ol>
+  <p class="route-note">{{ r.note }}</p>
+</section>
+{% for gid, title, group in tile_groups(tiles) %}
+<section class="tile-group group-{{ gid }}" style="--n: {{ group|length }}" aria-labelledby="group-{{ gid }}">
+  <h2 class="group-label" id="group-{{ gid }}">{{ title }}</h2>
+  <div class="tiles">
+    {% for t in group %}
+    <div class="tile tile-{{ t.state }}">
+      <div class="tile-head">
+        {% if t.logo %}<span class="tile-logo logo-{{ t.logo }}">{{ logo(t.logo) }}</span>
+        {%- else %}<span class="tile-icon">{{ icon(t.icon) }}</span>{% endif %}
+        <span class="tile-name">{{ t.name }}</span>
+        <span class="info">
+          <button type="button" class="info-button" aria-label="What does {{ t.name }} mean?"
+                  aria-describedby="tip-{{ t.id }}">{{ icon("info") }}</button>
+          <span class="tip" role="tooltip" id="tip-{{ t.id }}">{{ t.meaning }}</span>
+        </span>
+      </div>
+      <div class="tile-foot">
+        <span class="tile-status"><span class="dot dot-{{ t.state }}" aria-hidden="true"></span>{{ t.status }}</span>
+        <span class="tile-metric">{{ t.metric }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
 {% endfor %}
