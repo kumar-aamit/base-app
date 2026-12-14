@@ -411,3 +411,65 @@ def test_route_note_names_a_red_hop_even_when_everything_is_on_site():
     hops, note = route_of(text(c.get("/status/tiles")))
     assert dict(hops)["AI Defense"] == "fail"
     assert note == "Every hop after your browser is inside dCloud lab. Needs attention: AI Defense."
+
+
+def switch(c, name, on):
+    return c.post(f"/status/services/{name}", data={"on": "1" if on else "0"}, headers={"hx-request": "true"})
+
+
+def status_chips(page: str) -> str:
+    return page.split('id="status-chips"')[1].split("</div>")[0]
+
+
+def test_switching_ai_defense_off_skips_it_and_says_why():
+    lab = Lab()
+    app, c = make(lab, **AID)
+    r = switch(c, "aidefense", False)
+    assert r.status_code == 200 and "baseapp_off=aidefense" in r.headers["set-cookie"]
+    assert "samesite=lax" in r.headers["set-cookie"].lower() and "Path=/" in r.headers["set-cookie"]
+    assert "Off" in tile(text(r), "AI Defense") and 'aria-checked="false"' in tile(text(r), "AI Defense")
+    frag = text(c.post("/s/review/run", data={"example": "0"}))
+    assert lab.inspections() == [] and "Not checked by AI Defense: switched off on System status" in frag
+    page = text(c.get("/s/review"))
+    assert "AI Defense" in status_chips(page) and "only to AI Defense" not in page
+    assert "Switched off: AI Defense" in text(c.get("/status/tiles"))
+    assert 'aria-checked="true"' in tile(text(switch(c, "aidefense", True)), "AI Defense")
+    c.post("/s/review/run", data={"example": "0"})
+    assert len(lab.inspections()) == 2 and "only to AI Defense" in text(c.get("/s/review"))
+
+
+def test_api_runs_ignore_the_switch():
+    lab = Lab()
+    app, c = make(lab, **AID)
+    switch(c, "aidefense", False)
+    assert c.post("/api/screens/review/run", json={"example": 0}).json()["aidefense_checks"] == 2
+
+
+def test_splunk_off_sends_and_counts_nothing_even_for_blocked_runs():
+    lab = Lab(inspect=(UNSAFE,))
+    app, c = make(lab, **AID, **SPLUNK)
+    switch(c, "splunk", False)
+    c.post("/s/review/run", data={"example": "0"})
+    c.post("/s/review/run", data={"example": "0"})
+    assert len(lab.inspections()) == 2
+    assert [r for r in lab.to("splunk.lab") if not r.url.path.endswith("/health")] == []
+    s = app.state.stats
+    assert (s.events_sent, s.events_failed, s.events_skipped) == (0, 0, 0)
+
+
+def test_switch_route_refuses_plain_posts_and_unknown_services():
+    app, c = make(Lab(), **AID)
+    assert c.post("/status/services/aidefense", data={"on": "0"}).status_code == 403
+    assert switch(c, "models", False).status_code == 404
+    assert "baseapp_off" not in c.cookies
+
+
+def test_switching_both_back_on_clears_the_cookie():
+    app, c = make(Lab(), **AID, **SPLUNK)
+    switch(c, "aidefense", False)
+    switch(c, "splunk", False)
+    assert c.cookies.get("baseapp_off") == "aidefense.splunk"
+    switch(c, "aidefense", True)
+    assert c.cookies.get("baseapp_off") == "splunk"
+    switch(c, "splunk", True)
+    assert "baseapp_off" not in c.cookies

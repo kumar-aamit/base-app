@@ -138,8 +138,9 @@ SWITCH_NOTE = " The switch turns it off for your own screen runs in this browser
 
 
 def switched_off(cookie: str | None) -> frozenset[str]:
-    """The services this browser has switched off, from the OFF_COOKIE value."""
-    return frozenset(name.strip() for name in (cookie or "").split(",")) & frozenset(SWITCHABLE)
+    """The services this browser has switched off, from the OFF_COOKIE value: names joined by dots, since a
+    comma would make the cookie quoted."""
+    return frozenset(name.strip() for name in (cookie or "").split(".")) & frozenset(SWITCHABLE)
 
 
 def model_logo(endpoint: ModelEndpoint) -> str:

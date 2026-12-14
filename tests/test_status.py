@@ -269,7 +269,7 @@ def test_switched_off_reads_only_known_services():
     from baseapp.status import switched_off
     assert switched_off(None) == frozenset()
     assert switched_off("") == frozenset()
-    assert switched_off(" aidefense , bogus,splunk,") == {"aidefense", "splunk"}
+    assert switched_off(" aidefense . bogus.splunk.") == {"aidefense", "splunk"}
 
 
 def test_a_switched_off_service_tile_says_off_and_keeps_its_switch(tmp_path):

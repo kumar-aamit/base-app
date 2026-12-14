@@ -39,7 +39,7 @@ are used whenever the lab set them up and they are healthy; nobody can switch th
 ## Design
 
 - **Storage:** one cookie, `baseapp_off`, listing the switched-off services (`aidefense`,
-  `splunk`). Path `/`, SameSite Lax, one year. No cookie: both on.
+  `splunk`) joined by dots, since a comma would make the cookie quoted. Path `/`, SameSite Lax, one year. No cookie: both on.
 - **Switching:** `POST /status/services/{aidefense|splunk}` with `on=0|1`, sent by htmx from the
   tile. It sets the cookie and returns the tiles fragment. Requests without the `HX-Request` header
   are refused, so another site cannot switch AI Defense off with a plain form post.
