@@ -11,7 +11,9 @@ one review screen on the fast model named Trade Ticket Check, site `Trading desk
   `app/prompts/review.md` unchanged.
 - Copy `clients.csv` and `restricted.csv` from `catalog/trade-ticket-check/data/` into `app/data/`
   unchanged. Make up no clients, tickets or numbers.
-- Write only `app/app.yaml` yourself, with `screens: [review]`. Call no MCP server and add no `knowledge/` yet.
+- Write only `app/app.yaml` yourself, with exactly these fields: `name: Trade Ticket Check`,
+  `mark: shield`, `brand: "#1D4ED8"`, `site: "Trading desk, on-site"` and `screens: [review]`.
+  Call no MCP server and add no `knowledge/` yet.
 
 Done when the screen has three example chips and each live answer starts with release, hold or reject,
 quotes the ticket and never repeats the client's date of birth, national ID or IBAN from the ticket.

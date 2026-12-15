@@ -98,7 +98,22 @@ def test_step_1_starts_from_the_skill_and_pins_the_verdict():
     text = flat("step-1-build.md")
     assert "Read `skills/base-app/SKILL.md` first" in text
     assert "each live answer starts with release, hold or reject" in text
-    assert "Write only `app/app.yaml` yourself, with `screens: [review]`." in text
+    assert ("Write only `app/app.yaml` yourself, with exactly these fields: `name: Trade Ticket Check`, "
+            "`mark: shield`, `brand: \"#1D4ED8\"`, `site: \"Trading desk, on-site\"` and `screens: [review]`.") in text
+
+
+def test_step_1_names_every_app_yaml_field_of_its_checkpoint():
+    """A brief that names only screens: lets the agent ship the platform default name, Mock App."""
+    text = flat("step-1-build.md")
+    for line in (BRIEFS / "checkpoints" / "step-1" / "app.yaml").read_text(encoding="utf-8").splitlines():
+        assert f"`{line.strip()}`" in text, f"step 1 does not name {line.strip()}"
+
+
+def test_step_3a_prompt_asks_for_a_risk_label_the_fast_model_cannot_copy_as_is():
+    """The fast model copied 'a few plain words: the verdict and its main reason' into the label."""
+    text = flat("prompt-step-3a.md")
+    assert "label starts with {{ desk_verdict | capitalize }} and a colon" in text
+    assert "a few plain words:" not in text
 
 
 def test_step_1_copies_the_shipped_screen_and_data_and_invents_none():
