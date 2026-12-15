@@ -9,7 +9,8 @@ Desk verdict: {{ desk_verdict }}
 Desk reasons: {{ desk_reasons }}
 Desk risk: {{ desk_risk }} out of 100
 
-risk: value is exactly {{ desk_risk }}. label is a few plain words: the verdict and its main reason.
+risk: value is exactly {{ desk_risk }}. label starts with {{ desk_verdict | capitalize }} and a colon,
+then names the main desk reason in five words or fewer.
 
 Write assessment as one string of three to five plain sentences, at least 30 words. Never write
 JSON, a list, markdown, a heading or a backslash inside it.
