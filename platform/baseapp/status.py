@@ -56,6 +56,7 @@ class Stats:
     inspected: int = 0
     blocked: int = 0
     unchecked: int = 0
+    answer_error: str = ""  # why AI Defense could not check the last answer, when it did check the prompt
 
     def record_run(self, screen: str, total_ms: int, tokens: int | None) -> None:
         self.runs[screen] = self.runs.get(screen, 0) + 1
@@ -175,6 +176,8 @@ def _aidefense_tile(settings: Settings, site: str, stats: Stats, check: CheckRes
         return tile("Bypassed", f"{check.detail}\nruns go unchecked{unchecked}", state="fail")
     if not stats.inspected and not stats.unchecked:
         return tile("Waiting", "checks the next run", state="skip")
+    if stats.answer_error:
+        return tile("Prompts only", f"{stats.answer_error}\nanswers go unchecked{unchecked}", state="fail")
     return tile("Inspecting", f"{stats.inspected:,} checked · {stats.blocked:,} blocked{unchecked}")
 
 

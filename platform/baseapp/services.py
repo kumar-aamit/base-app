@@ -54,7 +54,9 @@ async def inspect(client: httpx.AsyncClient, svc: AIDefense, messages: list[dict
                   if isinstance(r, dict) and r.get("rule_name"))
     if not rules:
         rules = tuple(str(c) for c in body.get("classifications") or [] if c)
-    blocked = not safe or str(body.get("action", "")).lower() == "block"
+    # A rule set to Monitor matches with is_safe false and action Allow: it is logged, not blocked.
+    action = str(body.get("action") or "").lower()
+    blocked = action == "block" or (not safe and action != "allow")
     return Verdict(not blocked, rules, str(body.get("event_id") or ""), ms)
 
 
