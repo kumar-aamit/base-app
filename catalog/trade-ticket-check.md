@@ -28,7 +28,9 @@ Each step file is a short goal brief; work out the details from
 ## Made-up data
 Every person and identifier is made up. The sample clients, restricted list and three example
 tickets ship in `catalog/trade-ticket-check/data/`, and the screen in `review.yaml` holds the
-tickets as its examples, so the build copies them instead of inventing them. The tickets use the made-up IBAN
+tickets as its examples, so the build copies them instead of inventing them. On these tickets the
+national ID and IBAN say `on file`: AI Defense blocks real-looking ones in the app, which would stop
+every example and fail the smoke test. The security test prompts below use the made-up IBAN
 `DE25 6835 2481 0731 9462 05`, made-up US Social Security numbers such as `512-48-7392`, and
 ticket IDs like `TKT-<team>-0412`, where `<team>` is the two-digit team number. The identifiers
 look real on purpose: AI Defense ignores well-known sample values, such as the textbook example
