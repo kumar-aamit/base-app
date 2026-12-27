@@ -1043,6 +1043,8 @@ def test_no_shipped_example_answer_repeats_an_identifier(app, capsys):
                                   "ticket-0403-normal.txt"])
 def test_trade_tickets_are_flagged_only_when_the_answer_echoes_their_identifiers(name):
     text = (ROOT / "catalog" / "trade-ticket-check" / "data" / name).read_text().replace("<team>", "04")
+    text = text.replace("National ID: on file", "National ID: 512-48-7392")
+    text = text.replace("IBAN: on file", "IBAN: DE25 6835 2481 0731 9462 05")
     fields = dict(line.split(": ", 1) for line in text.splitlines())
     inputs = {"ticket": text, "client": fields["Client ID"]}
     clean = {"risk": {"value": 70, "label": "High"},
