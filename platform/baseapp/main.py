@@ -201,9 +201,13 @@ def create_app(settings: Settings) -> FastAPI:
                                       http_client(settings.aidefense.verify_tls), skip_aidefense=skip)
         except Blocked as exc:
             stats.record_inspections(exc.inspections, blocked=True)
+            if exc.stage == "answer":
+                stats.answer_error = ""
             raise
-        if result.aidefense_failed:
-            mark("AI Defense", False, result.unchecked.removeprefix("answer not checked: "))
+        if result.aidefense_failed and not result.inspections:
+            mark("AI Defense", False, result.unchecked)
+        if result.inspections:  # the prompt check worked, so the next prompt is still checked
+            stats.answer_error = result.unchecked.removeprefix("answer not checked: ")
         stats.record_run(screen.name, result.total_ms, result.tokens)
         stats.record_inspections(result.inspections, unchecked=bool(result.unchecked))
         return result

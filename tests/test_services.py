@@ -187,6 +187,48 @@ def test_an_inspection_that_fails_mid_run_lets_the_run_finish_and_bypasses_ai_de
     assert "Bypassed" in t and "AI Defense returned HTTP 503" in t and "2 unchecked" in t
 
 
+def test_a_rule_set_to_monitor_does_not_block():
+    monitored = {**UNSAFE, "severity": "NONE_SEVERITY", "action": "Allow"}
+    lab = Lab(inspect=(monitored,))
+    app, c = make(lab, **AID)
+    frag = text(c.post("/s/review/run", data={"example": "0"}))
+    assert len(lab.inspections()) == 2 and len(lab.to("fast")) == 1
+    assert LABEL in frag and "Blocked by AI Defense" not in frag and "Not checked by AI Defense" not in frag
+    assert "2 checked · 0 blocked" in tile(text(c.get("/status/tiles")), "AI Defense")
+
+
+def test_action_block_or_an_unsafe_verdict_without_allow_still_blocks():
+    for verdict in ({**UNSAFE, "action": "Block"}, {**SAFE, "action": "Block"}, UNSAFE,
+                    {**UNSAFE, "action": ""}, {**UNSAFE, "action": None}, {**UNSAFE, "action": "Other"}):
+        lab = Lab(inspect=(verdict,))
+        app, c = make(lab, **AID)
+        assert c.post("/api/screens/review/run", json={"example": 0}).status_code == 422, verdict
+        assert lab.to("fast") == [], verdict
+
+
+def test_a_failed_answer_check_keeps_checking_prompts_and_shows_on_the_tile():
+    lab = Lab(inspect=(SAFE, httpx.Response(400), UNSAFE))
+    app, c = make(lab, **AID)
+    frag = text(c.post("/s/review/run", data={"example": "0"}))
+    assert LABEL in frag and "Not checked by AI Defense: answer not checked: AI Defense returned HTTP 400" in frag
+    page = text(c.get("/status/tiles"))
+    t = tile(page, "AI Defense")
+    assert "dot-fail" in t and "Prompts only" in t and "AI Defense returned HTTP 400" in t
+    assert "answers go unchecked · 1 unchecked" in t and summary_line(page).startswith("1 needs attention AI Defense")
+    assert "Blocked by AI Defense." in text(c.post("/s/review/run", data={"example": "0"}))
+    assert len(lab.inspections()) == 3 and [r.method for r in lab.to("fast")].count("POST") == 1
+
+
+def test_the_tile_recovers_once_an_answer_is_checked():
+    for second in (SAFE, UNSAFE):  # allowed or blocked, the second answer was checked
+        lab = Lab(inspect=(SAFE, httpx.Response(400), SAFE, second))
+        app, c = make(lab, **AID)
+        c.post("/s/review/run", data={"example": "0"})
+        assert "Prompts only" in tile(text(c.get("/status/tiles")), "AI Defense")
+        c.post("/s/review/run", data={"example": "0"})
+        assert "Inspecting" in tile(text(c.get("/status/tiles")), "AI Defense")
+
+
 def test_ai_defense_comes_back_once_its_health_check_passes_again():
     lab = Lab(aid_health=503)
     app, c = make(lab, **AID)
